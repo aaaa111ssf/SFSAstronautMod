@@ -36,7 +36,7 @@ namespace AstronautMod
         public override string DisplayName => "AstronautMod";
         public override string Author => "A Future star";// 世界上最帅的男人
         public override string MinimumGameVersionNecessary => "1.6";
-        public override string ModVersion => "3.9.5";
+        public override string ModVersion => "3.9.6";
         public override string Description => "Enables the native astronaut/crew system on PC.";
 
         public override void Early_Load()
@@ -45,6 +45,7 @@ namespace AstronautMod
             HarmonyInstance.PatchAll(Assembly.GetExecutingAssembly());
             PatchVariableLists();
             CrewPersistence.Install(HarmonyInstance);
+            // 解禁 Crew_New（乘员舱零件），但不动 Test —— 见 ModifyDisableParts 里的说明
             ModifyDisableParts();
             CreatePersistentAstronautState();
             EnsureModSettings();
@@ -455,9 +456,14 @@ namespace AstronautMod
                 string[] parts = (string[])field.GetValue(null);
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    if (parts[i] == "Crew_New" || parts[i] == "Test")
+                    // 千万不要把名字改成空串！LoadParts 会用 "Parts/" + 名字 去加载资源，
+                    // 名字为空时路径退化成整个 Parts 目录，等于把全部零件从列表里删掉，
+                    // 零件栏就会整条空白。改成一个不存在的名字才是安全的。
+                    string name = parts[i];
+                    if (name == "Crew_New" || name == "Test")
                     {
-                        parts[i] = "";
+                        parts[i] = "__astronautmod_disabled__";
+                        ModLogger.Info("DisableParts: unlocked " + name);
                     }
                 }
             }
@@ -563,21 +569,35 @@ namespace AstronautMod
     // 直接把宇航员名册写进 World/Persistent/Astronauts.txt。
         public static void SaveAstronautRosterToDisk()
         {
-            try
+            // 游戏存档走后台线程（SavingCache），本方法也可能在同一时刻被调用，
+            // 两边写同一个 Astronauts.txt 会抛 Sharing violation。这里退避重试几次，
+            // 拿不到就放弃（下次保存还有机会），绝不让异常冒到游戏存档流程里。
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                if (AstronautState.main == null || AstronautState.main.state == null) return;
-                if (Base.worldBase == null || Base.worldBase.paths == null) return;
-                if (Base.worldBase.paths.worldPersistentPath == null) return;
+                try
+                {
+                    if (AstronautState.main == null || AstronautState.main.state == null) return;
+                    if (Base.worldBase == null || Base.worldBase.paths == null) return;
+                    if (Base.worldBase.paths.worldPersistentPath == null) return;
 
-                EnsureAllStateLists();
-                WorldSave.Save_AstronautStates(
-                    Base.worldBase.paths.worldPersistentPath,
-                    AstronautState.main.state);
+                    EnsureAllStateLists();
+                    WorldSave.Save_AstronautStates(
+                        Base.worldBase.paths.worldPersistentPath,
+                        AstronautState.main.state);
+                    return;
+                }
+                catch (System.IO.IOException)
+                {
+                    // 文件被游戏占着，稍等再试
+                    System.Threading.Thread.Sleep(30);
+                }
+                catch (Exception e)
+                {
+                    ModLogger.ErrorOnce("Save astronaut roster", e);
+                    return;
+                }
             }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Save astronaut roster", e);
-            }
+            ModLogger.Warning("Save astronaut roster: file busy, skipped this round");
         }
 
         private static void LoadAstronautDataFromCache()

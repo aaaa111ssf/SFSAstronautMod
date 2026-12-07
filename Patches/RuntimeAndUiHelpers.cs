@@ -59,17 +59,6 @@ namespace AstronautMod
             pickGridRefreshTimer = 0.1f;
         }
 
-        // 图标相机引用在场景内基本稳定 缓存一次 避免每帧 GetComponent 全场景查找
-        private static Camera iconCamera;
-        private static void DisableIconCameraIfNeeded()
-        {
-            if (PartIconCreator.main == null) return;
-            if (iconCamera == null || !iconCamera)
-                iconCamera = PartIconCreator.main.GetComponent<Camera>();
-            if (iconCamera != null && !NativeAstronautUI.IsIconCameraDisabled(iconCamera))
-                NativeAstronautUI.DisableIconCamera(iconCamera);
-        }
-
         private static void DoPickGridRefresh()
         {
             try
@@ -123,11 +112,6 @@ namespace AstronautMod
                 SeatAppearance.ApplyAll();
             }
 
-            if (PartIconCreator.main != null)
-            {
-                DisableIconCameraIfNeeded();
-            }
-
             if (pendingMenuRefresh)
             {
                 pendingMenuRefresh = false;
@@ -173,10 +157,6 @@ namespace AstronautMod
         private void LateUpdate()
         {
             EVAStatsPanelHider.LateUpdate();
-            if (PartIconCreator.main != null)
-            {
-                DisableIconCameraIfNeeded();
-            }
         }
 
         private static void RefreshCrewModuleVisuals()
@@ -623,65 +603,13 @@ namespace AstronautMod
             }
         }
 
-        public static void DisableIconCamera(Camera cam)
+        // 图标相机是原版零件图标渲染的核心。1.7 + Unity 6 下相机一旦 enabled=false，
+        // Camera.Render() 就不再产出图像，零件栏会全部变成空灰块，所以这里只做一件事：
+        // 渲染前确保它是开着的，绝不去关它。
+        public static void EnsureIconCameraUsable(Camera cam)
         {
             if (cam == null) return;
-            cam.enabled = false;
-            cam.cullingMask = 0;
-            cam.clearFlags = CameraClearFlags.Nothing;
-            cam.targetTexture = null;
-            cam.forceIntoRenderTexture = false;
-            cam.transform.position = new Vector3(0, 0, -10000f);
-            cam.rect = new Rect(0f, 0f, 0f, 0f);
-            cam.depth = -100f;
-        }
-
-        public static bool IsIconCameraDisabled(Camera cam)
-        {
-            return cam != null && !cam.enabled && cam.cullingMask == 0 &&
-                   cam.clearFlags == CameraClearFlags.Nothing &&
-                   cam.rect == new Rect(0f, 0f, 0f, 0f) &&
-                   cam.depth == -100f;
-        }
-    }
-
-    [HarmonyPatch(typeof(PartIconCreator), "Awake")]
-    public class Patch_PartIconCreator_Awake
-    {
-        static void Postfix(PartIconCreator __instance)
-        {
-            try
-            {
-                Camera cam = __instance.GetComponent<Camera>();
-                if (cam != null)
-                {
-                    NativeAstronautUI.DisableIconCamera(cam);
-                }
-            }
-            catch (Exception error)
-            {
-                ModLogger.ErrorOnce("Runtime helper line 594", error);
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(PartIconCreator), "Start")]
-    public class Patch_PartIconCreator_Start
-    {
-        static void Postfix(PartIconCreator __instance)
-        {
-            try
-            {
-                Camera cam = __instance.GetComponent<Camera>();
-                if (cam != null && !NativeAstronautUI.IsIconCameraDisabled(cam))
-                {
-                    NativeAstronautUI.DisableIconCamera(cam);
-                }
-            }
-            catch (Exception error)
-            {
-                ModLogger.ErrorOnce("Runtime helper line 611", error);
-            }
+            if (!cam.enabled) cam.enabled = true;
         }
     }
 
@@ -692,34 +620,11 @@ namespace AstronautMod
         {
             try
             {
-                Camera cam = __instance.GetComponent<Camera>();
-                if (cam != null)
-                {
-                    cam.cullingMask = 1 << LayerMask.NameToLayer("Part Icon");
-                    cam.clearFlags = CameraClearFlags.SolidColor;
-                    cam.rect = new Rect(0f, 0f, 1f, 1f);
-                    cam.depth = 0f;
-                }
+                NativeAstronautUI.EnsureIconCameraUsable(__instance.GetComponent<Camera>());
             }
             catch (Exception error)
             {
-                ModLogger.ErrorOnce("Runtime helper line 631", error);
-            }
-        }
-
-        static void Postfix(PartIconCreator __instance)
-        {
-            try
-            {
-                Camera cam = __instance.GetComponent<Camera>();
-                if (cam != null)
-                {
-                    NativeAstronautUI.DisableIconCamera(cam);
-                }
-            }
-            catch (Exception error)
-            {
-                ModLogger.ErrorOnce("Runtime helper line 644", error);
+                ModLogger.ErrorOnce("Ensure icon camera", error);
             }
         }
     }
@@ -727,14 +632,38 @@ namespace AstronautMod
     [HarmonyPatch(typeof(PartIconCreator), "Render")]
     public class Patch_PartIconCreator_Render_FuelPipeSize
     {
-        static void Prefix(Part[] createdParts, ref Rect rect, ref int width, ref int height)
+        private static Part scaledPart;
+        private static Vector3 savedScale;
+        private static Vector3 savedPosition;
+
+        // 合并所有渲染器的世界包围盒，取中心（缩放/平移前调用）
+        private static Vector3 GetRenderCenter(Part part, Vector3 fallback)
+        {
+            Renderer[] renderers = part.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return fallback;
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            return bounds.center;
+        }
+
+        static void Prefix(PartIconCreator __instance, Part[] createdParts,
+                           ref Rect rect, ref int width, ref int height)
         {
             try
             {
                 if (createdParts == null || createdParts.Length == 0) return;
                 foreach (Part part in createdParts)
                 {
-                    if (part == null || !part.HasModule<FuelPipeModule>()) continue;
+                    if (part == null) continue;
+
+                    // 直管不一定挂 FuelPipeModule（只有弯曲管带这个模块），
+                    // 只按模块判断会把两根直管整条漏掉，所以名字里含 Fuel + Pipe 也算。
+                    string pName = part.name ?? "";
+                    bool hasFuelPipeModule = part.HasModule<FuelPipeModule>();
+                    bool looksLikeFuelPipe =
+                        pName.IndexOf("Fuel", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        pName.IndexOf("Pipe", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!hasFuelPipeModule && !looksLikeFuelPipe) continue;
 
                     string partNameLower = (part.name ?? "").ToLower();
 
@@ -786,21 +715,48 @@ namespace AstronautMod
                         }
                     }
 
+                    // 每个管件打一行，方便核对判定结果和原始取景尺寸
+                    ModLogger.Info("[PipeIcon] " + pName +
+                        " module=" + hasFuelPipeModule +
+                        " curved=" + isCurved +
+                        " rect=" + rect.width.ToString("0.###") + "x" + rect.height.ToString("0.###"));
+
                     if (isCurved)
                     {
                         float shrink = 0.6f;
                         Vector2 center = rect.center;
                         Vector2 newSize = rect.size * shrink;
                         rect = new Rect(center - newSize / 2f, newSize);
+                        ModLogger.Info("[PipeIcon] curved -> " +
+                            rect.width.ToString("0.###") + "x" + rect.height.ToString("0.###"));
                     }
                     else
                     {
-                        float shrink = 0.5f;
-                        Vector2 center = rect.center;
-                        Vector2 newSize = rect.size * shrink;
-                        rect = new Rect(center - newSize / 2f, newSize);
-                        width *= 2;
-                        height *= 2;
+                        // rect 参数写不回、fov 已经是 90 再大就鱼眼，两条路都不通。
+                        // 直接把模型本身放大：rect 不变，模型变大后两端自然超出画面，
+                        // 正好只看到中间一段粗管，这正是图标想表达的样子。
+                        if (scaledPart == null)
+                        {
+                            scaledPart = part;
+                            savedScale = part.transform.localScale;
+                            savedPosition = part.transform.position;
+
+                            // 缩放以零件 pivot 为基准，pivot 常常不在管身中间，
+                            // 放大后模型会跑偏。先量一下原来的包围盒中心，
+                            // 放大后再按比例把中心挪回取景框中心。
+                            Vector3 pivot = part.transform.position;
+                            Vector3 oldCenter = GetRenderCenter(part, pivot);
+
+                            part.transform.localScale = savedScale * 12f;
+
+                            Vector3 offset = (oldCenter - pivot) * 12f;
+                            Vector3 newCenter = pivot + offset;
+                            part.transform.position = pivot + new Vector3(
+                                rect.center.x - newCenter.x,
+                                rect.center.y - newCenter.y, 0f);
+
+                            ModLogger.Info("[PipeIcon] straight scaled x12, centered");
+                        }
                     }
                     break;
                 }
@@ -808,6 +764,28 @@ namespace AstronautMod
             catch (Exception error)
             {
                 ModLogger.ErrorOnce("Runtime helper line 729", error);
+            }
+        }
+
+        // 渲染完把模型尺寸改回去（零件随后就被销毁了，这里只是保险）
+        static void Postfix(PartIconCreator __instance)
+        {
+            if (scaledPart == null) return;
+            try
+            {
+                if (scaledPart)
+                {
+                    scaledPart.transform.localScale = savedScale;
+                    scaledPart.transform.position = savedPosition;
+                }
+            }
+            catch (Exception error)
+            {
+                ModLogger.ErrorOnce("Restore pipe scale", error);
+            }
+            finally
+            {
+                scaledPart = null;
             }
         }
     }

@@ -178,6 +178,25 @@ namespace AstronautMod
         }
     }
 
+    // 诊断：零件栏初始化时打印零件表规模，用来区分「零件数据没加载」和「图标渲染失败」
+    [HarmonyPatch(typeof(PickGridUI), "Initialize")]
+    public class Patch_PickGridUI_Initialize_Diag
+    {
+        static void Prefix()
+        {
+            try
+            {
+                int variants = Base.partsLoader != null && Base.partsLoader.partVariants != null
+                    ? Base.partsLoader.partVariants.Count : -1;
+                ModLogger.Info("PickGrid initialize: partVariants=" + variants);
+            }
+            catch (Exception e)
+            {
+                ModLogger.ErrorOnce("PickGrid diag", e);
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(VariantRef), "GetPickTags")]
     public class Patch_VariantRef_GetPickTags_FuelPipe
     {

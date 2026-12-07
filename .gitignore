@@ -1,0 +1,12 @@
+# 构建产物
+bin/
+obj/
+
+# 本地配置
+*.user
+*.suo
+.vs/
+.idea/
+
+# 发行包（用 GitHub Releases 分发）
+dist/

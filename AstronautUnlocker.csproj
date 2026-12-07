@@ -97,6 +97,12 @@
       <HintPath>$(DllDir)/UnityEngine.JSONSerializeModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- FlagCustomization / CrewPersistence 等共享源文件用 Newtonsoft 存 JSON
+         （Unity 的 JsonUtility 不支持嵌套类） -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(DllDir)/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <!-- Optional dependency: Custom Save Data (https://github.com/AstroTheRabbit/Custom-Save-Data-SFS) -->
     <Reference Include="CustomSaveData">
       <HintPath>$(DllDir)/CustomSaveData.dll</HintPath>

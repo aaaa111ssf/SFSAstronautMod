@@ -103,6 +103,31 @@
 
 ## Changelog
 
+### v3.9.6 Update (Spaceflight Simulator 1.7)
+
+- **Runs on Spaceflight Simulator 1.6 and 1.7.** The minimum required game version is 1.6.
+  Built and verified against the 1.7 assemblies: zero compile errors and every Harmony patch
+  target still exists. The two API surfaces did not diverge for anything this mod touches,
+  so the same build is declared compatible with 1.6. The PC build still disables the astronaut system in 1.7
+  (`DevSettings.DisableAstronauts` unchanged), so the unlocking logic remains necessary.
+- **Fix: the vanilla part bar could come up completely empty on 1.7.** The mod used to blank
+  out entries in `DevSettings.DisableParts` to unlock hidden parts (`Crew_New`, `Test`).
+  With an empty string the game's loader builds the path `"Parts/"`, loads *every* part in
+  the directory and removes all of them, so the part table ended up empty and
+  `PickGridUI.Initialize()` threw on `array[0]`. Unlocked entries now get a non-existent
+  placeholder name (`__astronautmod_disabled__`) instead, so nothing is removed.
+- **Fix: part thumbnails no longer depend on the mod switching the icon camera off.** The mod
+  used to enable and disable that camera around rendering; under Unity 6 a disabled camera
+  no longer produces an image through `Camera.Render()`, which blanked every thumbnail. The
+  mod now only makes sure the camera is enabled.
+- **Fix: the two straight fuel pipe icons were nearly invisible.** Pick-grid icon size is
+  fixed at 200px wide by the game, and the long thin straight pipe filled only a thin strip
+  of the framing box. The pipe model is now scaled up (12x) and re-centred on the framing
+  box before rendering, so the thumbnail shows a readable section of pipe.
+- **Fix: occasional `Sharing violation` on `Astronauts.txt` while saving.** Roster writes now
+  retry with a short back-off and give up silently instead of surfacing an error into the
+  game's save pipeline.
+
 ### v3.9.5 Update
 - Attribute
 Sticker
@@ -340,6 +365,27 @@ Removed the global `Debug.Log` interceptor and a dead diagnostic patch; cached t
 - 点击收集石头
 
 ## 更新日志
+
+### v3.9.6 更新（适配 Spaceflight Simulator 1.7）
+
+- **兼容 Spaceflight Simulator 1.6 与 1.7**，最低游戏版本要求为 1.6。
+  已用 1.7 的程序集编译核对：零错误，全部 Harmony 补丁目标均存在；
+  本模组用到的 API 在两个版本间没有差异，因此同一份构建同时声明兼容 1.6。
+  1.7 的 PC 版仍然禁用宇航员系统（`DevSettings.DisableAstronauts` 未变），
+  因此解锁逻辑与全部乘员/EVA 功能仍然必要。
+- **修复：1.7 下原版零件栏可能整条空白。** 模组原先靠把 `DevSettings.DisableParts`
+  里的条目改成空串来解禁隐藏零件（`Crew_New`、`Test`）。名字为空时游戏的加载器会拼出
+  `"Parts/"` 这个路径，把整个目录的零件都读出来再逐个移除，零件表因此被清空，
+  `PickGridUI.Initialize()` 在空数组上取 `array[0]` 抛异常，零件栏就空了。
+  现在解禁的条目改为写入一个不存在的占位名（`__astronautmod_disabled__`），不再删掉任何零件。
+- **修复：零件缩略图不再依赖模组去开关图标相机。** 模组原先会在渲染前后启停那台相机，
+  而 Unity 6 下被禁用的相机调用 `Camera.Render()` 不再出图，导致缩略图全部变空。
+  现在模组只确保它是开着的。
+- **修复：两根直的燃料管图标几乎看不见。** 零件栏图标的显示尺寸由游戏固定为 200 宽，
+  细长的直管在取景框里只占一条细线。现在渲染前把管件模型放大 12 倍并重新居中到取景框中心，
+  缩略图里就能看到一段清晰的管子。
+- **修复：存档时偶发 `Astronauts.txt` 共享冲突。** 乘员名册写入改为短退避重试，
+  拿不到就静默跳过，不再把异常抛进游戏的存档流程。
 
 ### v3.9.5 更新（设置页精简 / 贴图按人配置 / 乘员回收修正）
 - 改进：设置页左侧栏精简为一个分类、两个按钮
