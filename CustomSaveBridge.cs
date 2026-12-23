@@ -82,7 +82,6 @@ namespace AstronautMod
                 return;
             }
 
-            const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
             object main = GetStaticProperty(entrypointType, "Main");
             if (main == null)
                 return; // 依赖模组尚未完成 Early_Load 下一帧再试
@@ -385,7 +384,6 @@ namespace AstronautMod
                 if (snapshot.parts.Count > 0)
                     AddCustomData(worldSave, WorldFile, snapshot);
 
-                lastWorldSnapshot = snapshot;
             }
             catch (Exception e)
             {
@@ -395,6 +393,7 @@ namespace AstronautMod
 
         static void OnWorldLoadProxy(object worldSave)
         {
+            lastWorldSnapshot = null;
             try
             {
                 CrewSnapshot snapshot;
@@ -406,6 +405,8 @@ namespace AstronautMod
                 ModLogger.ErrorOnce("Custom world load", e);
             }
         }
+
+        internal static void ClearWorldSnapshot() => lastWorldSnapshot = null;
 
         // 世界重建完成（发射/回退）后的最后兜底恢复。
         public static void RecoverAfterWorldLoad()

@@ -90,23 +90,24 @@ namespace AstronautMod
             }
         }
 
+        private void Start() => AstronautTuning.TryRegisterSettingsPage();
+
         private void Update()
         {
             // 依赖模组的加载顺序不保证 这里持续尝试直到订阅成功
             CustomSaveBridge.Ensure();
 
-            timer += Time.deltaTime;
+            timer += Time.unscaledDeltaTime;
 
             // EVA 快捷键（插旗/传送）必须每帧检测 0.5s 定时器会漏按键
             EvaKeys.Update();
 
-            // 向游戏设置的 Mods Settings 注册 Astronaut 页签（UITools 初始化较晚时自动重试）
-            AstronautTuning.TryRegisterSettingsPage();
+            // The dashboard throttles its own refresh using the selected Hz.
+            AstronautDashboardHelper.Update();
 
             if (timer >= 0.5f)
             {
                 timer = 0f;
-                AstronautDashboardHelper.Update();
                 // 座椅宇航员贴图：扫描所有 CrewModule 的 astronautModel
                 // （模型可能被 SetActive 开关、部件被重建，必须定时重扫而非只在设置变更时跑一次）
                 SeatAppearance.ApplyAll();
@@ -120,7 +121,7 @@ namespace AstronautMod
 
             if (crewRefreshTimer > 0f)
             {
-                crewRefreshTimer -= Time.deltaTime;
+                crewRefreshTimer -= Time.unscaledDeltaTime;
                 if (crewRefreshTimer <= 0f)
                 {
                     crewRefreshTimer = -1f;
@@ -130,7 +131,7 @@ namespace AstronautMod
 
             if (crewCapacityApplyTimer > 0f)
             {
-                crewCapacityApplyTimer -= Time.deltaTime;
+                crewCapacityApplyTimer -= Time.unscaledDeltaTime;
                 if (crewCapacityApplyTimer <= 0f)
                 {
                     Part part = pendingCrewCapacityPart;
@@ -138,14 +139,17 @@ namespace AstronautMod
                     pendingCrewCapacityPart = null;
                     refreshMenuAfterCrewCapacityApply = false;
                     crewCapacityApplyTimer = -1f;
-                    if (part != null && AstronautModMain.ApplyCrewCapacity(part) && refreshMenu)
-                        AstronautModMain.ReopenPartMenu(part);
+                    if (part != null)
+                    {
+                        AstronautModMain.ApplyCrewCapacity(part);
+                        if (refreshMenu) AstronautModMain.ReopenPartMenu(part);
+                    }
                 }
             }
 
             if (pickGridRefreshTimer > 0f)
             {
-                pickGridRefreshTimer -= Time.deltaTime;
+                pickGridRefreshTimer -= Time.unscaledDeltaTime;
                 if (pickGridRefreshTimer <= 0f)
                 {
                     pickGridRefreshTimer = -1f;
@@ -272,6 +276,17 @@ namespace AstronautMod
 
         internal static Dictionary<string, double> savedInternalFuel = new Dictionary<string, double>();
         internal static double? pendingFuelOverride = null;
+        internal static string exitingAstronaut;
+
+        internal static void ResetMission()
+        {
+            pendingSeat = null;
+            pendingRedraw = null;
+            persistentEvaDutyNames.Clear();
+            savedInternalFuel.Clear();
+            pendingFuelOverride = null;
+            exitingAstronaut = null;
+        }
 
         public static void ShowMenu(CrewModule.Seat seat, Action redrawSeat)
         {
@@ -280,14 +295,14 @@ namespace AstronautMod
 
         private static void RefreshPersistentEvaDutyNames()
         {
+            persistentEvaDutyNames.Clear();
             try
             {
-                if (SavingCache.main == null) return;
+                if (SavingCache.main == null || GameManager.main != null) return;
                 WorldSave save = SavingCache.main.LoadWorldPersistent(
                     MsgDrawer.main, needsRocketsAndBranches: false, eraseCache: false);
                 if (save?.astronauts?.eva == null) return;
 
-                persistentEvaDutyNames.Clear();
                 foreach (WorldSave.Astronauts.EVA eva in save.astronauts.eva)
                     if (eva != null && !string.IsNullOrEmpty(eva.astronautName))
                         persistentEvaDutyNames.Add(eva.astronautName);
@@ -366,14 +381,16 @@ namespace AstronautMod
             List<WorldSave.Astronauts.Data> astronauts = AstronautState.main.state.astronauts;
             bool assignMode = seat != null;
             const int perPage = 8;
+            HashSet<string> onDuty = assignMode ? CollectOnDutyAstronautNames() : null;
             List<WorldSave.Astronauts.Data> visible = astronauts == null
                 ? new List<WorldSave.Astronauts.Data>()
                 : astronauts.Where(astro =>
                 {
+                    if (astro == null || string.IsNullOrWhiteSpace(astro.astronautName)) return false;
                     if (!assignMode) return true;
                     string name = astro.astronautName;
                     return astro.alive && SafeGetAstronautState(name) == AstronautState.State.Available &&
-                        !IsAstronautOnDuty(name);
+                           !onDuty.Contains(name);
                 }).OrderBy(astro => (int)SafeGetAstronautState(astro.astronautName))
                   .ThenBy(astro => astro.astronautName).ToList();
 
@@ -463,7 +480,8 @@ namespace AstronautMod
             {
                 if (pendingSeat != null)
                 {
-                    if (IsAstronautOnDuty(name))
+                    if (pendingSeat.HasAstronaut || IsAstronautOnDuty(name) ||
+                        AstronautState.main == null || AstronautState.main.GetAstronautByName(name)?.alive != true)
                     {
                         Menu.read.Open(() => name + " is already assigned to a mission.");
                         return;
@@ -490,7 +508,6 @@ namespace AstronautMod
                         if (!string.IsNullOrWhiteSpace(name))
                         {
                             AstronautState.main.CreateAstronaut(name);
-                            AstronautModMain.PersistAstronautStateToCache();
                             if (reopenAssignMenu && pendingSeat != null)
                             {
                                 ShowMenu(pendingSeat, pendingRedraw);
@@ -566,15 +583,8 @@ namespace AstronautMod
                     () => "Discharge",
                     delegate
                     {
-                        if (AstronautState.main.crew_Build != null)
-                            AstronautState.main.crew_Build.RemoveAll(n => n == name);
-                        if (AstronautState.main.state?.crew_World != null)
-                            AstronautState.main.state.crew_World.RemoveAll(c => c.astronautName == name);
-                        if (AstronautState.main.state?.eva != null)
-                            AstronautState.main.state.eva.RemoveAll(e => e.astronautName == name);
+                        if (AstronautState.main == null || IsAstronautOnDuty(name)) return;
                         AstronautState.main.FireAstronaut(name);
-
-                        AstronautModMain.PersistAstronautStateToCache();
 
                         UpdateDriver.ScheduleMenuRefresh();
                     });
@@ -594,7 +604,7 @@ namespace AstronautMod
             }
             catch (Exception e)
             {
-                
+
                 var data = AstronautState.main?.state?.astronauts?
                     .FirstOrDefault(a => a.astronautName == astronautName);
                 if (data != null && !data.alive)
@@ -629,12 +639,26 @@ namespace AstronautMod
         }
     }
 
+    [HarmonyPatch(typeof(PartIconCreator), "CreatePartIcon_PickGrid")]
+    public class Patch_PartIconCreator_PickGrid
+    {
+        internal static Part Current { get; private set; }
+
+        static void Prefix(Part part, out Part __state)
+        {
+            __state = Current;
+            Current = part;
+        }
+
+        static void Finalizer(Part __state) => Current = __state;
+    }
+
     [HarmonyPatch(typeof(PartIconCreator), "Render")]
     public class Patch_PartIconCreator_Render_FuelPipeSize
     {
-        private static Part scaledPart;
-        private static Vector3 savedScale;
-        private static Vector3 savedPosition;
+        internal static bool IsPipeName(string name) => name != null &&
+            (name.Equals("Fuel Pipe", StringComparison.OrdinalIgnoreCase) ||
+             name.StartsWith("Fuel Pipe ", StringComparison.OrdinalIgnoreCase));
 
         // 合并所有渲染器的世界包围盒，取中心（缩放/平移前调用）
         private static Vector3 GetRenderCenter(Part part, Vector3 fallback)
@@ -646,26 +670,19 @@ namespace AstronautMod
             return bounds.center;
         }
 
-        static void Prefix(PartIconCreator __instance, Part[] createdParts,
-                           ref Rect rect, ref int width, ref int height)
+        static void Prefix(Part[] createdParts, ref Rect rect)
         {
             try
             {
-                if (createdParts == null || createdParts.Length == 0) return;
+                if (createdParts == null || createdParts.Length != 1 ||
+                    createdParts[0] != Patch_PartIconCreator_PickGrid.Current) return;
                 foreach (Part part in createdParts)
                 {
                     if (part == null) continue;
 
-                    // 直管不一定挂 FuelPipeModule（只有弯曲管带这个模块），
-                    // 只按模块判断会把两根直管整条漏掉，所以名字里含 Fuel + Pipe 也算。
-                    string pName = part.name ?? "";
-                    bool hasFuelPipeModule = part.HasModule<FuelPipeModule>();
-                    bool looksLikeFuelPipe =
-                        pName.IndexOf("Fuel", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                        pName.IndexOf("Pipe", StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (!hasFuelPipeModule && !looksLikeFuelPipe) continue;
-
-                    string partNameLower = (part.name ?? "").ToLower();
+                    // Upper Stage Fuel Tank also has FuelPipeModule.
+                    if (!IsPipeName(part.name)) return;
+                    string partNameLower = part.name.ToLowerInvariant();
 
                     bool isCurved = false;
                     if (partNameLower.Contains("corner") || partNameLower.Contains("curve") ||
@@ -715,49 +732,10 @@ namespace AstronautMod
                         }
                     }
 
-                    // 每个管件打一行，方便核对判定结果和原始取景尺寸
-                    ModLogger.Info("[PipeIcon] " + pName +
-                        " module=" + hasFuelPipeModule +
-                        " curved=" + isCurved +
-                        " rect=" + rect.width.ToString("0.###") + "x" + rect.height.ToString("0.###"));
-
-                    if (isCurved)
-                    {
-                        float shrink = 0.6f;
-                        Vector2 center = rect.center;
-                        Vector2 newSize = rect.size * shrink;
-                        rect = new Rect(center - newSize / 2f, newSize);
-                        ModLogger.Info("[PipeIcon] curved -> " +
-                            rect.width.ToString("0.###") + "x" + rect.height.ToString("0.###"));
-                    }
-                    else
-                    {
-                        // rect 参数写不回、fov 已经是 90 再大就鱼眼，两条路都不通。
-                        // 直接把模型本身放大：rect 不变，模型变大后两端自然超出画面，
-                        // 正好只看到中间一段粗管，这正是图标想表达的样子。
-                        if (scaledPart == null)
-                        {
-                            scaledPart = part;
-                            savedScale = part.transform.localScale;
-                            savedPosition = part.transform.position;
-
-                            // 缩放以零件 pivot 为基准，pivot 常常不在管身中间，
-                            // 放大后模型会跑偏。先量一下原来的包围盒中心，
-                            // 放大后再按比例把中心挪回取景框中心。
-                            Vector3 pivot = part.transform.position;
-                            Vector3 oldCenter = GetRenderCenter(part, pivot);
-
-                            part.transform.localScale = savedScale * 12f;
-
-                            Vector3 offset = (oldCenter - pivot) * 12f;
-                            Vector3 newCenter = pivot + offset;
-                            part.transform.position = pivot + new Vector3(
-                                rect.center.x - newCenter.x,
-                                rect.center.y - newCenter.y, 0f);
-
-                            ModLogger.Info("[PipeIcon] straight scaled x12, centered");
-                        }
-                    }
+                    // Only adjust the camera frame. The picker reuses the Part instance.
+                    Vector2 center = isCurved ? rect.center : (Vector2)GetRenderCenter(part, rect.center);
+                    Vector2 size = rect.size * (isCurved ? 0.6f : 1f / 12f);
+                    rect = new Rect(center - size / 2f, size);
                     break;
                 }
             }
@@ -767,26 +745,5 @@ namespace AstronautMod
             }
         }
 
-        // 渲染完把模型尺寸改回去（零件随后就被销毁了，这里只是保险）
-        static void Postfix(PartIconCreator __instance)
-        {
-            if (scaledPart == null) return;
-            try
-            {
-                if (scaledPart)
-                {
-                    scaledPart.transform.localScale = savedScale;
-                    scaledPart.transform.position = savedPosition;
-                }
-            }
-            catch (Exception error)
-            {
-                ModLogger.ErrorOnce("Restore pipe scale", error);
-            }
-            finally
-            {
-                scaledPart = null;
-            }
-        }
     }
 }

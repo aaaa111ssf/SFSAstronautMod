@@ -335,8 +335,11 @@ namespace AstronautMod
                         {
                             ModSettings.Data d = CurrentSettings();
                             if (d == null) return;
-                            d.allowUncrewedControl = !d.allowUncrewedControl;
-                            ModSettings.main.SaveSettings();
+                        d.allowUncrewedControl = !d.allowUncrewedControl;
+                        ModSettings.main.SaveSettings();
+                        foreach (var crew in UnityEngine.Object.FindObjectsByType<SFS.World.CrewModule>(
+                            FindObjectsInactive.Include, FindObjectsSortMode.None))
+                            AstronautModMain.RefreshCrewModuleState(crew);
                         });
 
                     AddSettingRow(__instance, "EVA telemetry dashboard",

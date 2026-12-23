@@ -36,7 +36,7 @@ namespace AstronautMod
         public override string DisplayName => "AstronautMod";
         public override string Author => "A Future star";// 世界上最帅的男人
         public override string MinimumGameVersionNecessary => "1.6";
-        public override string ModVersion => "3.9.6";
+        public override string ModVersion => "3.9.7";
         public override string Description => "Enables the native astronaut/crew system on PC.";
 
         public override void Early_Load()
@@ -45,18 +45,12 @@ namespace AstronautMod
             HarmonyInstance.PatchAll(Assembly.GetExecutingAssembly());
             PatchVariableLists();
             CrewPersistence.Install(HarmonyInstance);
-            // 解禁 Crew_New（乘员舱零件），但不动 Test —— 见 ModifyDisableParts 里的说明
+            // 只处理原有的两个零件目录，保留各版本的其它禁用条目。
             ModifyDisableParts();
             CreatePersistentAstronautState();
             EnsureModSettings();
             LoadModConfig();
             LoadEvaConfig();
-            // 座位恢复缓存只服务当前任务 清除旧测试会话的残留 避免跨会话错配人员
-            if (savedAstronauts.Count > 0)
-            {
-                savedAstronauts.Clear();
-                SaveEvaConfig();
-            }
             FlagCustomization.Initialize();
             ModLogger.Info("Initialized");
         }
@@ -117,20 +111,21 @@ namespace AstronautMod
         public override void Load()
         {
             CleanupModSubscriptions();
-            DestroyPersistentObjects();
-            DestroyOrphanObjects();
-            // 重载会销毁设置对象 EnsureModSettings 只在 Early_Load 跑过
-            // 不重建的话 ModSettings.main 变成已销毁组件：设置行失灵、面板开关失效
+            // Early_Load has already created the persistent state. Destroy is deferred
+            // until frame end, so a destroy/recreate cycle leaves dead singletons.
             EnsureModSettings();
+            CreatePersistentAstronautState();
 
             SceneHelper.OnHubSceneLoaded += OnHubSceneLoaded;
             SceneHelper.OnBuildSceneLoaded += OnBuildSceneLoaded;
             SceneHelper.OnWorldSceneLoaded += OnWorldSceneLoaded;
 
-            GameObject driverObj = new GameObject("__AstronautModUpdater");
-            UnityEngine.Object.DontDestroyOnLoad(driverObj);
-            RegisterPersistent(driverObj);
-            driverObj.AddComponent<UpdateDriver>();
+            if (driver == null)
+            {
+                GameObject driverObj = new GameObject("__AstronautModUpdater");
+                UnityEngine.Object.DontDestroyOnLoad(driverObj);
+                driver = driverObj.AddComponent<UpdateDriver>();
+            }
 
             try
             {
@@ -138,7 +133,7 @@ namespace AstronautMod
                     OnHubSceneLoaded(default(UnityEngine.SceneManagement.Scene));
                 else if (BuildManager.main != null)
                     OnBuildSceneLoaded(default(UnityEngine.SceneManagement.Scene));
-                else if (Base.worldBase != null)
+                else if (GameManager.main != null)
                     OnWorldSceneLoaded(default(UnityEngine.SceneManagement.Scene));
             }
             catch (Exception e)
@@ -147,20 +142,7 @@ namespace AstronautMod
             }
         }
 
-        private static readonly System.Collections.Generic.HashSet<GameObject> persistentObjects =
-            new System.Collections.Generic.HashSet<GameObject>();
-
-        private static readonly string[] PersistentNamePrefixes =
-            { "__Astronaut", "__Rock", "__Persistent" };
-
-        // AstronautModSettings 由 Early_Load 每次重建，属关键对象；不纳入“孤儿”按名销毁，
-        // 避免重载时序竞态下误删当前实例的设置对象（旧实例的会在 DestroyPersistentObjects 里按集合销毁）。
-        private static readonly string[] SafeNamePrefixes = { "AstronautModSettings" };
-
-        private static void RegisterPersistent(GameObject go)
-        {
-            if (go != null) persistentObjects.Add(go);
-        }
+        private static UpdateDriver driver;
 
         private static void CleanupModSubscriptions()
         {
@@ -169,48 +151,12 @@ namespace AstronautMod
             SceneHelper.OnWorldSceneLoaded -= OnWorldSceneLoaded;
         }
 
-        // 销毁本实例追踪的 DontDestroyOnLoad 对象（同一程序集重载时调用）
-        private static void DestroyPersistentObjects()
-        {
-            foreach (var go in persistentObjects)
-                if (go != null) UnityEngine.Object.Destroy(go);
-            persistentObjects.Clear();
-        }
-
-        // 按命名前缀销毁“不属于当前实例”的残留对象（跨程序集重载时，旧对象不在当前集合里）
-        private static void DestroyOrphanObjects()
-        {
-            try
-            {
-                var all = UnityEngine.Object.FindObjectsOfType<GameObject>();
-                if (all == null) return;
-                foreach (var go in all)
-                {
-                    if (go == null || persistentObjects.Contains(go)) continue;
-                    if (go.name == null) continue;
-                    foreach (var prefix in SafeNamePrefixes)
-                        if (go.name.StartsWith(prefix)) continue; // 关键对象，跳过
-                    foreach (var prefix in PersistentNamePrefixes)
-                    {
-                        if (go.name.StartsWith(prefix))
-                        {
-                            UnityEngine.Object.Destroy(go);
-                            break;
-                        }
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Orphan cleanup", e);
-            }
-        }
-
         private static void OnHubSceneLoaded(UnityEngine.SceneManagement.Scene scene)
         {
             try
             {
                 EnsureAstronautState();
+                CrewLifecycle.Reset();
                 EnsureCrewBuildList();
                 EnsureAllStateLists();
                 LoadAstronautDataFromCache();
@@ -232,38 +178,7 @@ namespace AstronautMod
                 EnsureAstronautMenuInstance();
                 EnsureAllStateLists();
 
-                NativeAstronautUI.pendingFuelOverride = null;
-                NativeAstronautUI.savedInternalFuel.Clear();
-
-                Astronaut_EVA[] leftoverEVA = UnityEngine.Object.FindObjectsOfType<Astronaut_EVA>();
-                if (leftoverEVA != null && leftoverEVA.Length > 0)
-                {
-                    foreach (var eva in leftoverEVA)
-                    {
-                        if (eva != null && eva.gameObject != null)
-                        {
-                            UnityEngine.Object.Destroy(eva.gameObject);
-                        }
-                    }
-                }
-
-                Rocket[] leftoverRockets = UnityEngine.Object.FindObjectsOfType<Rocket>();
-                if (leftoverRockets != null && leftoverRockets.Length > 0)
-                {
-                    foreach (var rocket in leftoverRockets)
-                    {
-                        if (rocket != null && rocket.gameObject != null)
-                        {
-                            if (BuildManager.main != null && rocket.transform.IsChildOf(BuildManager.main.transform))
-                                continue;
-                            UnityEngine.Object.Destroy(rocket.gameObject);
-                        }
-                    }
-                }
-
-                if (AstronautState.main.crew_Build == null)
-                    AstronautState.main.crew_Build = new List<string>();
-                // 不清空 crew_Build 进入世界时再转换为 crew_World
+                if (scene.IsValid()) CrewLifecycle.Reset();
                 LoadAstronautDataFromCache();
                 EnsureAllStateLists();
                 UpdateDriver.ScheduleCrewModuleRefresh();
@@ -284,39 +199,18 @@ namespace AstronautMod
                 EnsureCrewBuildList();
                 EnsureAllStateLists();
 
-                if (AstronautState.main.crew_Build != null && AstronautState.main.crew_Build.Count > 0)
-                {
-                    var namesToTransition = new List<string>(AstronautState.main.crew_Build);
-                    foreach (string name in namesToTransition)
-                    {
-                        AstronautState.main.crew_Build.Remove(name);
-                        AstronautState.main.AddCrew(name);
-                    }
-                }
-
-                // 重试注入部件的乘员恢复（初始化时 AstronautState 可能为 null）
-                RetryRestoreAstronauts();
-
-                // 用 Custom Save Data 的备份兜底（若依赖模组可用）
-                try { CustomSaveBridge.RecoverAfterWorldLoad(); }
-                catch (Exception cse) { ModLogger.ErrorOnce("World recovery", cse); }
-
                 Patch_Rocket_UseParts.ClearPatchedParts();
 
                 if (AstronautManager.main == null)
                 {
-                    
+
                     GameObject go = new GameObject("__AstronautManagerFallback");
-                    UnityEngine.Object.DontDestroyOnLoad(go);
-                    RegisterPersistent(go);
                     AstronautManager mgr = go.AddComponent<AstronautManager>();
                 }
-                else
+                if (AstronautManager.main != null)
                 {
                     if (AstronautManager.main.astronautPrefab == null)
                     {
-                        
-                        Astronaut_EVA[] allEVA = UnityEngine.Object.FindObjectsOfType<Astronaut_EVA>(includeInactive: true);
 
                         GameObject prefabCandidate = UnityEngine.Resources.Load<GameObject>("Astronaut_EVA");
                         if (prefabCandidate != null)
@@ -342,55 +236,6 @@ namespace AstronautMod
             }
         }
 
-        // 重试注入部件乘员的 AddCrew（初始化时仅设名字）
-        private static void RetryRestoreAstronauts()
-        {
-            try
-            {
-                if (AstronautState.main == null) return;
-
-                // 遍历场景中所有注入部件
-                CrewModule[] allCrews = UnityEngine.Object.FindObjectsOfType<CrewModule>(true);
-                foreach (CrewModule crew in allCrews)
-                {
-                    Part part = Traverse.Create(crew).Field("part").GetValue<Part>();
-                    if (part == null) continue;
-                    if (!injectedPartIds.Contains(part.GetInstanceID())) continue;
-                    if (crew.seats == null) continue;
-
-                    foreach (var seat in crew.seats)
-                    {
-                        if (!seat.HasAstronaut) continue;
-                        string name = seat.astronaut.Value;
-
-                        // 乘员仍为 Available 说明 AddCrew 未执行 补上
-                        var state = AstronautState.main.GetAstronautState(name);
-                        if (state == AstronautState.State.Available)
-                        {
-                            AstronautState.main.AddCrew(name);
-                            
-                        }
-                    }
-                }
-
-                // 清理无待恢复数据的部件
-                var keysToRemove = new List<string>();
-                foreach (var kv in savedAstronauts)
-                {
-                    if (kv.Value == null || kv.Value.Count == 0)
-                        keysToRemove.Add(kv.Key);
-                }
-                foreach (string key in keysToRemove)
-                    savedAstronauts.Remove(key);
-                if (keysToRemove.Count > 0)
-                    SaveEvaConfig();
-            }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("AstronautModMain.cs line 298", e);
-            }
-        }
-
         private static void EnsureRockSelector()
         {
             try
@@ -400,8 +245,6 @@ namespace AstronautMod
                     return;
                 }
                 GameObject go = new GameObject("__RockSelectorFallback");
-                UnityEngine.Object.DontDestroyOnLoad(go);
-                RegisterPersistent(go);
                 RockSelector rs = go.AddComponent<RockSelector>();
             }
             catch (Exception e)
@@ -478,7 +321,6 @@ namespace AstronautMod
             if (AstronautMenu.main != null) return;
             GameObject go = new GameObject("__AstronautMenuHolder");
             UnityEngine.Object.DontDestroyOnLoad(go);
-            RegisterPersistent(go);
             go.AddComponent<AstronautMenu>();
         }
 
@@ -493,7 +335,6 @@ namespace AstronautMod
             {
                 GameObject go = new GameObject("__AstronautStateSafety");
                 UnityEngine.Object.DontDestroyOnLoad(go);
-                RegisterPersistent(go);
                 AstronautState st = go.AddComponent<AstronautState>();
                 if (st.state == null)
                     st.state = new WorldSave.Astronauts();
@@ -525,7 +366,6 @@ namespace AstronautMod
             }
             GameObject go = new GameObject("__PersistentAstronautState");
             UnityEngine.Object.DontDestroyOnLoad(go);
-            RegisterPersistent(go);
             AstronautState st = go.AddComponent<AstronautState>();
             if (st.state == null)
                 st.state = new WorldSave.Astronauts();
@@ -563,43 +403,6 @@ namespace AstronautMod
                     new Dictionary<string, HashSet<long>>();
         }
 
-    // 本局内被解雇（Discharge）的宇航员。用于阻止跨场景重载时把他们"复活"回来。
-        public static readonly HashSet<string> DischargedAstronauts = new HashSet<string>();
-
-    // 直接把宇航员名册写进 World/Persistent/Astronauts.txt。
-        public static void SaveAstronautRosterToDisk()
-        {
-            // 游戏存档走后台线程（SavingCache），本方法也可能在同一时刻被调用，
-            // 两边写同一个 Astronauts.txt 会抛 Sharing violation。这里退避重试几次，
-            // 拿不到就放弃（下次保存还有机会），绝不让异常冒到游戏存档流程里。
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                try
-                {
-                    if (AstronautState.main == null || AstronautState.main.state == null) return;
-                    if (Base.worldBase == null || Base.worldBase.paths == null) return;
-                    if (Base.worldBase.paths.worldPersistentPath == null) return;
-
-                    EnsureAllStateLists();
-                    WorldSave.Save_AstronautStates(
-                        Base.worldBase.paths.worldPersistentPath,
-                        AstronautState.main.state);
-                    return;
-                }
-                catch (System.IO.IOException)
-                {
-                    // 文件被游戏占着，稍等再试
-                    System.Threading.Thread.Sleep(30);
-                }
-                catch (Exception e)
-                {
-                    ModLogger.ErrorOnce("Save astronaut roster", e);
-                    return;
-                }
-            }
-            ModLogger.Warning("Save astronaut roster: file busy, skipped this round");
-        }
-
         private static void LoadAstronautDataFromCache()
         {
             try
@@ -611,77 +414,11 @@ namespace AstronautMod
 
                 if (save?.astronauts == null) return;
 
-                EnsureAllStateLists();
-                MergeMissingAstronauts(save.astronauts);
-
                 AstronautState.main.state = save.astronauts;
             }
             catch (Exception e)
             {
                 ModLogger.ErrorOnce("Astronaut cache load", e);
-            }
-        }
-
-    // 场景切换时磁盘/缓存里的名册可能还是旧的（异步保存、DevSettings 跳过写入等）。
-        private static void MergeMissingAstronauts(WorldSave.Astronauts loaded)
-        {
-            try
-            {
-                List<WorldSave.Astronauts.Data> current = AstronautState.main?.state?.astronauts;
-                if (current == null || current.Count == 0) return;
-                if (loaded.astronauts == null)
-                    loaded.astronauts = new List<WorldSave.Astronauts.Data>();
-
-                var known = new HashSet<string>();
-                foreach (WorldSave.Astronauts.Data data in loaded.astronauts)
-                    if (data != null && !string.IsNullOrEmpty(data.astronautName))
-                        known.Add(data.astronautName);
-
-                foreach (WorldSave.Astronauts.Data data in current)
-                {
-                    if (data == null || string.IsNullOrEmpty(data.astronautName)) continue;
-                    if (known.Contains(data.astronautName)) continue;
-                    if (DischargedAstronauts.Contains(data.astronautName)) continue;
-                    loaded.astronauts.Add(new WorldSave.Astronauts.Data(data.astronautName, data.alive));
-                    known.Add(data.astronautName);
-                }
-            }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Merge astronauts", e);
-            }
-        }
-
-        public static void PersistAstronautStateToCache()
-        {
-            try
-            {
-                if (AstronautState.main == null || AstronautState.main.state == null) return;
-                if (SavingCache.main == null) return;
-
-                WorldSave save = SavingCache.main.LoadWorldPersistent(
-                    MsgDrawer.main, needsRocketsAndBranches: false, eraseCache: false);
-
-                if (save == null)
-                {
-                    
-                    return;
-                }
-
-                WorldSave.Astronauts currentData = AstronautState.main.state;
-                EnsureAllStateLists();
-                save.astronauts = SavingCache.GetCopy(currentData);
-
-                SavingCache.main.SaveWorldPersistent(save, cache: true,
-                    saveRocketsAndBranches: false, addToRevert: false, deleteRevert: false);
-
-                // SavingCache.SaveWorldPersistent 未必真的写 Astronauts.txt（见 SaveAstronautRosterToDisk 注释）
-                // 这里补一次同步直写，确保名册一定落盘
-                SaveAstronautRosterToDisk();
-    }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Astronaut cache save", e);
             }
         }
 
@@ -761,7 +498,7 @@ namespace AstronautMod
                                             }
                                             catch (Exception te)
                                             {
-                                                
+
                                             }
                                         }
                                     }
@@ -818,12 +555,12 @@ namespace AstronautMod
                             }
                             else
                             {
-                                
+
                             }
                         }
                         else
                         {
-                            
+
                         }
                     }
                 }
@@ -836,7 +573,7 @@ namespace AstronautMod
             }
             catch (Exception e)
             {
-                
+
                 if (clonedAstronautBtn != null)
                 {
                     UnityEngine.Object.Destroy(clonedAstronautBtn);
@@ -904,7 +641,6 @@ namespace AstronautMod
             if (ModSettings.main != null) return;
             GameObject go = new GameObject("AstronautModSettings");
             UnityEngine.Object.DontDestroyOnLoad(go);
-            RegisterPersistent(go);
             go.AddComponent<ModSettings>(); // Awake 内 Load
         }
 
@@ -944,12 +680,6 @@ namespace AstronautMod
         // 记录已由本模组注入 CrewModule 的部件 ID
         public static HashSet<int> injectedPartIds = new HashSet<int>();
 
-        // 关闭 EVA 时暂存乘员 开启时恢复
-        public static Dictionary<string, List<string>> savedAstronauts = new Dictionary<string, List<string>>();
-
-        // 新建火箭期间为 true：抑制 RemoveCrewModule 把乘员名暂存回 savedAstronauts。 由 BuildState.Clear 的补丁设置。
-        public static bool SuppressCrewStash;
-
         [Serializable]
         class EvaConfigEntry { public string key; public bool value; public int crewCapacity; }
 
@@ -957,8 +687,6 @@ namespace AstronautMod
         class EvaConfigData
         {
             public List<EvaConfigEntry> parts;
-            public List<string> astronautPartNames;
-            public List<string> astronautNames;
         }
 
         public static void LoadEvaConfig()
@@ -976,20 +704,9 @@ namespace AstronautMod
                     {
                         foreach (var entry in data.parts)
                         {
+                            if (string.IsNullOrEmpty(entry?.key)) continue;
                             evaConfig[entry.key] = entry.value;
                             evaCrewCapacities[entry.key] = ClampCrewCapacity(entry.crewCapacity);
-                        }
-                    }
-                    // 恢复暂存的乘员
-                    if (data?.astronautPartNames != null && data.astronautNames != null &&
-                        data.astronautPartNames.Count == data.astronautNames.Count)
-                    {
-                        for (int i = 0; i < data.astronautPartNames.Count; i++)
-                        {
-                            string pn = data.astronautPartNames[i];
-                            if (!savedAstronauts.ContainsKey(pn))
-                                savedAstronauts[pn] = new List<string>();
-                            savedAstronauts[pn].Add(data.astronautNames[i]);
                         }
                     }
                 }
@@ -1014,19 +731,6 @@ namespace AstronautMod
                         crewCapacity = GetCrewCapacity(kv.Key)
                     }).ToList();
 
-                // 将暂存乘员以扁平列表持久化
-                data.astronautPartNames = new List<string>();
-                data.astronautNames = new List<string>();
-                foreach (var kv in savedAstronauts)
-                {
-                    if (kv.Value == null) continue;
-                    foreach (string name in kv.Value)
-                    {
-                        data.astronautPartNames.Add(kv.Key);
-                        data.astronautNames.Add(name);
-                    }
-                }
-
                 string json = JsonConvert.SerializeObject(data, Formatting.Indented);
                 File.WriteAllText(path, json);
             }
@@ -1037,21 +741,10 @@ namespace AstronautMod
         }
 
         // 离开世界时清空暂存乘员 避免新建火箭自动恢复旧乘员
-        public static void ClearSavedAstronauts(string reason)
+        public static int GetCrewCapacity(Part part)
         {
-            try
-            {
-                if (savedAstronauts.Count > 0)
-                {
-                    
-                    savedAstronauts.Clear();
-                    SaveEvaConfig();
-                }
-            }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Saved crew cleanup", e);
-            }
+            int stored = CrewPersistence.ReadCapacity(part);
+            return stored > 0 ? ClampCrewCapacity(stored) : GetCrewCapacity(part.name);
         }
 
         public static int GetCrewCapacity(string partName)
@@ -1083,12 +776,13 @@ namespace AstronautMod
             if (part == null) return;
             try
             {
-                RemoveCrewModule(part, keepPersistedData: true);
-                CrewPersistence.Write(part, CrewPersistence.CapacityVariable,
-                    ClampCrewCapacity(CrewPersistence.ReadCapacity(part)).ToString());
-                InjectCrewModule(part);
-                ClearModuleCache(part);
-                UpdateDriver.ScheduleCrewCapacityApply(part, refreshMenu: false);
+                if (!injectedPartIds.Contains(part.GetInstanceID())) return;
+                ApplyCrewCapacity(part);
+                CrewModule crew = part.GetComponentInChildren<CrewModule>(true);
+                if (crew?.seats == null) return;
+                foreach (var seat in crew.seats)
+                    if (seat.HasAstronaut && !CrewLifecycle.Owns(seat.astronaut.Value, seat)) seat.OnStart();
+                RefreshCrewModuleState(crew);
             }
             catch (Exception e)
             {
@@ -1124,7 +818,7 @@ namespace AstronautMod
                 {
                     int capacity = value;
                     elements.Add(ButtonBuilder.CreateButton(carrier,
-                        () => capacity == GetCrewCapacity(partName)
+                        () => capacity == GetCrewCapacity(part)
                             ? capacity + " Crew (Selected)"
                             : capacity + " Crew",
                         () =>
@@ -1141,10 +835,10 @@ namespace AstronautMod
                                 return;
                             }
 
-                            SetCrewCapacity(partName, capacity);
                             SetCrewCapacity(part, capacity);
-                            if (!evaConfig.ContainsKey(partName)) evaConfig[partName] = false;
                             evaConfig[partName] = true;
+                            InjectCrewModule(part);
+                            ApplyCrewCapacity(part);
                             SaveEvaConfig();
                             UpdateDriver.ScheduleCrewCapacityApply(part);
                         },
@@ -1171,17 +865,11 @@ namespace AstronautMod
                 CrewModule[] crews = part.GetComponentsInChildren<CrewModule>(true);
                 if (crews == null || crews.Length == 0) return false;
 
-                int targetCapacity = Mathf.Max(GetCrewCapacity(part.name), GetOccupiedCrewCount(part));
-                if (targetCapacity != GetCrewCapacity(part.name))
-                {
-                    SetCrewCapacity(part.name, targetCapacity);
-                    SaveEvaConfig();
-                }
+                int targetCapacity = Mathf.Max(GetCrewCapacity(part), GetOccupiedCrewCount(part));
 
                 bool changed = false;
                 foreach (CrewModule crew in crews)
                     changed |= ResizeCrewSeats(part, crew, targetCapacity);
-                changed |= RestoreSavedCrewToSeats(part, crews);
                 if (changed) ClearModuleCache(part);
 
                 // 容量与座位布局变化后回写到部件自身变量 保证蓝图/存档能带走
@@ -1189,38 +877,11 @@ namespace AstronautMod
                     CrewPersistence.SavePartState(part, crew);
                 return changed;
             }
-            catch { return false; }
-        }
-
-        private static bool RestoreSavedCrewToSeats(Part part, CrewModule[] crews)
-        {
-            if (part == null || crews == null ||
-                !savedAstronauts.ContainsKey(part.name) || savedAstronauts[part.name] == null)
-                return false;
-            try
+            catch (Exception error)
             {
-                List<CrewModule.Seat> seats = crews
-                    .Where(crew => crew?.seats != null)
-                    .SelectMany(crew => crew.seats)
-                    .Where(seat => seat != null && seat.astronaut != null)
-                    .ToList();
-                bool changed = false;
-                foreach (string name in savedAstronauts[part.name])
-                {
-                    if (string.IsNullOrEmpty(name) || Patch_GameManager_LoadSave.IsPendingEVA(name) ||
-                        seats.Any(seat => seat.astronaut.Value == name)) continue;
-                    CrewModule.Seat empty = seats.FirstOrDefault(seat =>
-                        string.IsNullOrEmpty(seat.astronaut.Value));
-                    if (empty == null) break;
-                    empty.astronaut.Value = name;
-                    empty.OnStart();
-                    changed = true;
-                }
-                foreach (CrewModule crew in crews)
-                    RefreshCrewModuleState(crew);
-                return changed;
+                ModLogger.ErrorOnce("Applying crew capacity", error);
+                return false;
             }
-            catch { return false; }
         }
 
         private static bool ResizeCrewSeats(Part part, CrewModule crew, int targetCapacity)
@@ -1229,12 +890,19 @@ namespace AstronautMod
             CrewModule.Seat[] existing = crew.seats ?? new CrewModule.Seat[0];
             if (existing.Length == targetCapacity) return false;
 
-            List<CrewModule.Seat> resized = existing
-                .Where(seat => seat != null && seat.HasAstronaut)
-                .Concat(existing.Where(seat => seat != null && !seat.HasAstronaut))
-                .Take(targetCapacity).ToList();
-            foreach (CrewModule.Seat removed in existing.Where(seat => seat != null && !resized.Contains(seat)))
+            // Each seat is bound to SeatN for life. Moving the seat object itself
+            // would alias variables and clear its occupant on the next save.
+            var resized = existing.Take(targetCapacity).ToList();
+            foreach (CrewModule.Seat removed in existing.Skip(targetCapacity))
             {
+                if (removed.HasAstronaut)
+                {
+                    var empty = resized.First(s => !s.HasAstronaut);
+                    string name = removed.astronaut.Value;
+                    removed.astronaut.Value = string.Empty;
+                    empty.astronaut.Value = name;
+                    CrewLifecycle.Register(name, empty);
+                }
                 if (!removed.externalSeat && removed.astronautModel != null)
                     UnityEngine.Object.Destroy(removed.astronautModel);
             }
@@ -1245,7 +913,7 @@ namespace AstronautMod
             while (resized.Count < targetCapacity)
             {
                 CrewModule.Seat seat = CreateExtraSeat(part, crew, existing, hatchPosition, resized.Count);
-                seat.astronaut.OnChange += () => RefreshCrewModuleState(crew);
+                seat.astronaut.OnChange += () => { if (crew != null) RefreshCrewModuleState(crew); };
                 resized.Add(seat);
             }
 
@@ -1279,7 +947,7 @@ namespace AstronautMod
             };
         }
 
-        private static void RefreshCrewModuleState(CrewModule crew)
+        internal static void RefreshCrewModuleState(CrewModule crew)
         {
             try
             {
@@ -1312,6 +980,7 @@ namespace AstronautMod
 
         public static void InjectCrewModule(Part part)
         {
+            if (part == null || !part.HasModule<ControlModule>()) return;
             try
             {
                 int partId = part.GetInstanceID();
@@ -1322,6 +991,7 @@ namespace AstronautMod
 
                 // 添加 CrewModule 组件
                 CrewModule crew = part.gameObject.AddComponent<CrewModule>();
+                crew.Rocket = part.Rocket;
 
                 var tr = Traverse.Create(crew);
                 // 用当前质量作为 baseMass 避免 OnSeatChange 覆盖
@@ -1330,17 +1000,7 @@ namespace AstronautMod
                 tr.Field("part").SetValue(part);
 
                 // 优先使用部件自身持久化数据（随蓝图/存档传输） 其次退回按部件名的全局配置
-                int storedCapacity = CrewPersistence.ReadCapacity(part);
-                bool hasStoredConfig = CrewPersistence.HasStoredConfig(part);
-                int crewCapacity = storedCapacity > 0
-                    ? ClampCrewCapacity(storedCapacity)
-                    : GetCrewCapacity(part.name);
-                if (storedCapacity > 0)
-                {
-                    // 让 UI 开关与实际状态保持一致（重启后仍知道该部件已启用）
-                    evaConfig[part.name] = true;
-                    evaCrewCapacities[part.name] = crewCapacity;
-                }
+                int crewCapacity = GetCrewCapacity(part);
 
                 CrewModule.Seat[] seats = new CrewModule.Seat[crewCapacity];
                 Vector2 hatchPos = CalcHatchPosition(part);
@@ -1388,67 +1048,13 @@ namespace AstronautMod
                 ClearModuleCache(part);
 
                 // 初始化 注册回调并调用 Seat.OnStart
-                try
-                {
-                    ((I_InitializePartModule)crew).Initialize();
-                }
-                catch (Exception ie)
-                {
-                    
-                }
-
                 needsCrewRef.Value = !allowUncrewedControl;
-                hasControlRef.Value = allowUncrewedControl;
-
-                // 兼容旧存档 仅在部件自身没有持久化数据时用全局缓存填补空座位
-                string partName = part.name;
-                if (!hasStoredConfig && savedAstronauts.ContainsKey(partName) &&
-                    savedAstronauts[partName].Count > 0)
-                {
-                    var names = new List<string>(savedAstronauts[partName]);
-                    bool isRevert = Patch_GameManager_LoadSave.isRevertLoad;
-                    var baseline = Patch_GameManager_LoadPersistentAndLaunch.launchDeadBaseline;
-
-                    foreach (string name in names)
-                    {
-                        // 本次加载计划恢复为 EVA 的人员不能同时恢复进座位
-                        if (Patch_GameManager_LoadSave.IsPendingEVA(name)) continue;
-                        CrewModule.Seat seat = seats.FirstOrDefault(candidate =>
-                            candidate != null && candidate.astronaut != null &&
-                            string.IsNullOrEmpty(candidate.astronaut.Value));
-                        if (seat == null) break;
-                        try
-                        {
-                            if (AstronautState.main != null)
-                            {
-                                var data = AstronautState.main.GetAstronautByName(name);
-                                bool alive = data != null && data.alive;
-                                bool diedThisMissionReverted = isRevert && !alive &&
-                                    (baseline == null || !baseline.Contains(name));
-                                if (!alive && !diedThisMissionReverted) continue;
-
-                                seat.Board(name, 1.0, float.NegativeInfinity);
-                            }
-                            else
-                            {
-                                var seatAstroRef = Traverse.Create(seat)
-                                    .Field("astronaut").GetValue<String_Reference>();
-                                if (seatAstroRef != null)
-                                    seatAstroRef.Value = name;
-                            }
-                        }
-                        catch (Exception be)
-                        {
-                            
-                        }
-                    }
-
-                    // 保留 savedAstronauts 供后续回退恢复 离开世界时再清空
-                }
+                ((I_InitializePartModule)crew).Initialize();
+                RefreshCrewModuleState(crew);
 
                 // 回写最新的容量/乘员到部件自身变量
                 CrewPersistence.SavePartState(part, crew);
-                
+
             }
             catch (Exception e)
             {
@@ -1480,39 +1086,7 @@ namespace AstronautMod
             return new Vector2(0f, 0.5f); // 默认回退
         }
 
-        // 移除注入的 CrewModule。
-// 移除前会把座位上的乘员名暂存进 savedAstronauts（部件名 → 乘员名），作为旧存档的兜底恢复数据。
-// 但在「建造页新建火箭」时不能暂存：BuildState.Clear 内部会 DestroyParts 触发本方法，
-// 若此时写回缓存，新火箭里同名部件的空座位就会被旧乘员填上（宇航员跟着新火箭回来）。
-// 因此新建火箭期间由 SuppressCrewStash 抑制暂存，并配合 BuildState.Clear 的 Postfix 双保险清空缓存。
-public static void RemoveCrewModule(Part part)
-        {
-            RemoveCrewModule(part, keepPersistedData: false);
-        }
-
-        // 清空建造场景里所有部件上持久化的乘员名，返回被清理的部件数。
-        // 用于「建造页新建火箭」：座位名绑定在部件的可保存变量上（InjectCrewModule 里
-        // seat.astronaut = Bind(part, SeatVariable(index))），新火箭的部件实例若带着这些变量，
-        // InjectCrewModule 的 ReadSeat 就会把旧乘员填回空座位。清 savedAstronauts 不够，必须连部件变量一起清。
-        public static int ClearAllSeatAssignments()
-        {
-            int cleared = 0;
-            try
-            {
-                foreach (Part part in UnityEngine.Object.FindObjectsOfType<Part>(true))
-                {
-                    if (part == null) continue;
-                    if (CrewPersistence.ClearSeatAssignments(part) > 0) cleared++;
-                }
-            }
-            catch (Exception e)
-            {
-                ModLogger.ErrorOnce("Clear all seat assignments", e);
-            }
-            return cleared;
-        }
-
-        public static void RemoveCrewModule(Part part, bool keepPersistedData)
+        public static void RemoveCrewModule(Part part)
         {
             try
             {
@@ -1524,41 +1098,31 @@ public static void RemoveCrewModule(Part part)
                 CrewModule[] crews = part.GetComponentsInChildren<CrewModule>(true);
                 foreach (var crew in crews)
                 {
-                    // 移除前暂存乘员名（新建火箭时跳过，否则旧乘员会被填进新火箭）
-                    if (crew.seats != null && !SuppressCrewStash)
-                    {
-                        var savedList = new List<string>();
+                    if (crew.seats != null)
                         foreach (var seat in crew.seats)
-                        {
-                            if (seat.HasAstronaut)
-                            {
-                                savedList.Add(seat.astronaut.Value);
-                                try { seat.Exit(); }
-                                catch (Exception e)
-            {
-                ModLogger.ErrorOnce("AstronautModMain.cs line 1234", e);
-            }
-                            }
-                        }
-                        if (savedList.Count > 0)
-                            savedAstronauts[part.name] = savedList;
-                    }
+                            if (seat != null && seat.HasAstronaut) seat.Exit();
                     UnityEngine.Object.Destroy(crew);
                 }
+                foreach (var control in part.GetModules<ControlModule>())
+                    if (control != null && control.hasControl != null) control.hasControl.Value = true;
                 injectedPartIds.Remove(partId);
                 ClearModuleCache(part);
 
                 // 关闭 EVA 即彻底移除该部件的持久化配置 避免后续残留
-                if (!keepPersistedData)
-                    CrewPersistence.ClearPartState(part);
+                CrewPersistence.ClearPartState(part);
+                driver?.StartCoroutine(RefreshAfterRemoval(part));
 
-                SaveEvaConfig(); // 持久化乘员名到 JSON
-                
             }
             catch (Exception e)
             {
                 ModLogger.ErrorOnce("AstronautModMain.cs line 1247", e);
             }
+        }
+
+        private static System.Collections.IEnumerator RefreshAfterRemoval(Part part)
+        {
+            yield return null;
+            if (part != null) ClearModuleCache(part);
         }
 
         public static void ClearModuleCache(Part part)
@@ -1571,6 +1135,9 @@ public static void RemoveCrewModule(Part part)
                     BindingFlags.NonPublic | BindingFlags.Instance);
                 modulesField?.SetValue(part, new Dictionary<string, object>());
                 moduleCountField?.SetValue(part, new Dictionary<string, int>());
+                PartHolder holder = part.Rocket != null ? part.Rocket.partHolder :
+                    BuildManager.main != null ? BuildManager.main.buildGrid?.activeGrid?.partsHolder : null;
+                if (holder != null) Traverse.Create(holder).Method("ResetModules").GetValue();
             }
             catch (Exception e)
             {

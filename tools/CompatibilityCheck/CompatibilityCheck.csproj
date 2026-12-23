@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DllDir Condition="'$(DllDir)' == ''">../../../PCSFS_Reverse/original_dlls</DllDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Mono.Cecil"><HintPath>$(DllDir)/Mono.Cecil.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -215,7 +215,7 @@ namespace AstronautMod
             try
             {
                 if (__instance?.part == null || __result == null) return;
-                if (!__instance.part.HasModule<FuelPipeModule>()) return;
+                if (!Patch_PartIconCreator_Render_FuelPipeSize.IsPipeName(__instance.part.name)) return;
                 if (__result.Count > 0) return;
 
                 PickCategory[] categories = GetPickCategories();
@@ -263,7 +263,7 @@ namespace AstronautMod
             {
                 if (__instance.surface_In == null || __instance.surface_Out == null)
                 {
-                    
+
                     return false;
                 }
                 return true;
@@ -284,12 +284,12 @@ namespace AstronautMod
             {
                 if (__instance.separationSurface == null)
                 {
-                    
+
                     return false;
                 }
                 if (__instance.separationSurface.surfaces == null || __instance.separationSurface.surfaces.Count == 0)
                 {
-                    
+
                     return false;
                 }
                 var rocketProp = typeof(DetachModule).GetProperty("Rocket",
@@ -297,7 +297,7 @@ namespace AstronautMod
                 object rocket = rocketProp?.GetValue(__instance);
                 if (rocket == null)
                 {
-                    
+
                     return false;
                 }
             }
@@ -423,7 +423,7 @@ namespace AstronautMod
             }
             catch (Exception e)
             {
-                
+
                 return true;
             }
         }
@@ -443,6 +443,9 @@ namespace AstronautMod
                 bool evaSelected = eva != null;
                 if (!evaSelected)
                 {
+                    // 1.7 formats rocket values directly. Its no-player branch still splits on ':'.
+                    if (Patch_LocationDrawer_SafeText.HasShortLabels && PlayerController.main != null &&
+                        PlayerController.main.player?.Value is Rocket current && current != null) return true;
                     SafeUpdate(__instance);
                     return false;
                 }
@@ -504,18 +507,27 @@ namespace AstronautMod
         internal static string ValueAfterColon(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            int i = s.IndexOf(':');
-            return i < 0 ? s : s.Substring(i + 1);
+            int i = Separator(s);
+            return i < 0 ? s : s.Substring(i + 1).TrimStart();
+        }
+
+        internal static int Separator(string s)
+        {
+            int index = s.IndexOf(':');
+            return index >= 0 ? index : s.IndexOf('：');
         }
     }
 
     [HarmonyPatch(typeof(LocationDrawer), "Update")]
     public class Patch_LocationDrawer_SafeText
     {
+        internal static readonly bool HasShortLabels =
+            typeof(SFS_Translation).GetProperty("Height_Terrain_Short") != null;
         static MethodInfo getIdealAngle;
 
         static bool Prefix(LocationDrawer __instance)
         {
+            if (HasShortLabels) return true;
             try
             {
                 SafeUpdate(__instance);
@@ -582,7 +594,7 @@ namespace AstronautMod
                 value = "";
                 return;
             }
-            int i = s.IndexOf(':');
+            int i = Patch_FlightInfoDrawer_HideForEVA.Separator(s);
             if (i < 0)
             {
                 // 本地化串没有分隔符：标题留空 值取整串（原版此处 Substring(0, -1) 崩溃）
@@ -591,7 +603,7 @@ namespace AstronautMod
                 return;
             }
             title = s.Substring(0, i);
-            value = s.Substring(i).Replace(": ", "");
+            value = s.Substring(i + 1).TrimStart();
         }
     }
 
@@ -670,11 +682,12 @@ namespace AstronautMod
 
                 if (isEVA && showDash && dashboardLabel != null && liveEva != null)
                 {
-                    updateTimer += Time.deltaTime;
+                    updateTimer += Time.unscaledDeltaTime;
                     // 刷新间隔由游戏设置里的 Telemetry refresh rate（Hz）决定，默认 20Hz
-                    if (updateTimer >= ModSettings.TelemetryRefreshInterval())
+                    float interval = ModSettings.TelemetryRefreshInterval();
+                    if (updateTimer >= interval)
                     {
-                        updateTimer = 0f;
+                        updateTimer %= interval;
                         UpdateTelemetry(liveEva, dashboardLabel);
                     }
                 }
@@ -764,8 +777,7 @@ namespace AstronautMod
                     {
                         try
                         {
-                            bool currentEnabled = AstronautModMain.evaConfig.ContainsKey(partName) &&
-                                                   AstronautModMain.evaConfig[partName];
+                            bool currentEnabled = AstronautModMain.injectedPartIds.Contains(capturedPart.GetInstanceID());
                             bool newEnabled = !currentEnabled;
                             AstronautModMain.evaConfig[partName] = newEnabled;
                             AstronautModMain.SaveEvaConfig();
@@ -790,8 +802,7 @@ namespace AstronautMod
                 ModLogger.ErrorOnce("AstronautModMain.cs line 3979", e);
             }
                     },
-                    () => AstronautModMain.evaConfig.ContainsKey(partName) &&
-                           AstronautModMain.evaConfig[partName],
+                    () => capturedPart != null && AstronautModMain.injectedPartIds.Contains(capturedPart.GetInstanceID()),
                     null, null);
                 }
 
@@ -800,7 +811,7 @@ namespace AstronautMod
                 {
                     drawer.DrawButton(-501,
                         () => "Crew Capacity",
-                        () => AstronautModMain.GetCrewCapacity(partName) + " / 5",
+                        () => AstronautModMain.GetCrewCapacity(capturedPart) + " / " + AstronautModMain.MaxCrewCapacity,
                         () => AstronautModMain.OpenCrewCapacityMenu(capturedPart),
                         () => true,
                         null, null);
@@ -820,7 +831,7 @@ namespace AstronautMod
                             () => true,
                             null, null);
 
-                        drawer.DrawText(-506,
+                        GameUiCompatibility.DrawText(drawer, -506,
                             ModSettings.BindingHint());
                     }
                 }
@@ -853,11 +864,7 @@ namespace AstronautMod
                 string partName = __instance.name;
                 // 部件自带持久化乘员配置时也必须注入（重启/回退后仍能恢复）
                 bool storedConfig = CrewPersistence.HasStoredConfig(__instance);
-                if (storedConfig)
-                    AstronautModMain.evaConfig[partName] = true;
-
-                if (AstronautModMain.evaConfig.ContainsKey(partName) &&
-                    AstronautModMain.evaConfig[partName])
+                if (storedConfig || (AstronautModMain.evaConfig.TryGetValue(partName, out bool enabled) && enabled))
                 {
                     AstronautModMain.InjectCrewModule(__instance);
                     AstronautModMain.ClearModuleCache(__instance);
@@ -908,29 +915,9 @@ namespace AstronautMod
                     CrewModule crew = part.GetComponentInChildren<CrewModule>(true);
                     if (crew == null || crew.seats == null) continue;
 
-                    var savedList = new List<string>();
-                    foreach (var seat in crew.seats)
-                    {
-                        if (seat.HasAstronaut)
-                        {
-                            savedList.Add(seat.astronaut.Value);
-                        }
-                    }
-
                     // 同步部件自身持久化变量 确保写入的蓝图/存档带上当前配置
-                    CrewModule injected = part.GetComponentInChildren<CrewModule>(true);
-                    if (injected != null)
-                        CrewPersistence.SavePartState(part, injected);
-
-                    if (savedList.Count > 0)
-                    {
-                        AstronautModMain.savedAstronauts[part.name] = savedList;
-                        
-                    }
+                    CrewPersistence.SavePartState(part, crew);
                 }
-
-                // 持久化到 JSON 场景重载后仍保留
-                AstronautModMain.SaveEvaConfig();
             }
             catch (Exception e)
             {

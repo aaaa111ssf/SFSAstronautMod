@@ -10,7 +10,6 @@ using SFS.UI;
 using SFS.UI.ModGUI;
 using SFS.World;
 using TMPro;
-using UITools;
 using UnityEngine;
 using UnityEngine.UI;
 using Type = SFS.UI.ModGUI.Type;
@@ -351,32 +350,10 @@ namespace AstronautMod
 
         // ---------------------------------------------------------------- 设置页（游戏设置 → Mods Settings → Astronaut）
 
-        // UITools 初始化晚于本模组时首次调用会失败，UpdateDriver 每帧重试直到成功
-        static bool registered;
-        static int registerAttempts;
-
+        // UpdateDriver.Start 在所有模组 Load 后注册两个页面。
         public static void TryRegisterSettingsPage()
         {
-            if (registered) return;
-            if (registerAttempts > 600) return; // 约 10 秒仍未就绪则放弃
-            registerAttempts++;
-            try
-            {
-                registered = true;
-                // 左侧只留一个分类标题「Astronaut」（模组名），下面两个按钮 Attribute / Sticker。
-                // UITools 每次 Add 会新建一个分类标题块，所以只调一次、给两个按钮 ——
-                // 既避免六个子分类把左栏撑得又高又挤，也不留多余的分组标题。
-                ConfigurationMenu.Add("Astronaut",
-                    new (string, Func<Transform, GameObject>)[]
-                    {
-                        ("Attribute", CreateAttributePage),
-                        ("Sticker", CreateStickerPage),
-                    });
-            }
-            catch
-            {
-                registered = false; // UITools 尚未初始化，下一帧重试
-            }
+            OptionalSettingsUi.Register(CreateAttributePage, CreateStickerPage);
         }
 
         // 统一字号：分区标题 / 行标题 / 提示
@@ -505,7 +482,7 @@ namespace AstronautMod
 
         static GameObject BuildPage(Transform parent, Action<Box> fill)
         {
-            Vector2Int size = ConfigurationMenu.ContentSize;
+            Vector2Int size = OptionalSettingsUi.ContentSize;
             // ContentSize 已经是「扣掉分类按钮列与主窗口 padding 后」的内容区尺寸（UITools 里
             // = width-260 / height-100）。这里只再减去自身 layout 的左右 padding(10+10)，
             // 不能再放宽上限 —— 放宽会让整块超出窗口、被窗口 Mask 从左边裁掉（曾出现的现象）。
@@ -623,12 +600,11 @@ namespace AstronautMod
             title.FontSize = FontRow;
             EnableWrapping(title, 2);
 
-            NumberInput input = UIToolsBuilder.CreateNumberInput(container, inputWidth, RowHeight, value, step);
-            input.OnValueChangedEvent += v =>
+            OptionalSettingsUi.AddNumber(container, inputWidth, RowHeight, value, step, v =>
             {
                 apply(Mathf.Clamp(v, min, max));
                 SaveAndApply();
-            };
+            });
         }
 
         static void AddToggleRow(Box box, string label, bool value, Action<bool> apply)
@@ -804,9 +780,6 @@ namespace AstronautMod
         {
             try
             {
-                ModSettings.Data s = ModSettings.main != null ? ModSettings.main.settings : null;
-                if (s != null && s.evaFullFuelOnEVA && __result != null && __result.resources != null)
-                    __result.resources.fuelPercent.Value = 1.0;
                 AstronautTuning.ApplyTo(__result);
             }
             catch (Exception e)

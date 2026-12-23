@@ -231,7 +231,7 @@ namespace AstronautMod
                 return false;
             foreach (VariableSave save in list.saves)
             {
-                if (save != null && IsOwnVariable(save.name) && save.name != CapacityVariable)
+                if (save != null && IsOwnVariable(save.name) && save.name.StartsWith(SeatPrefix, StringComparison.Ordinal))
                     return true;
             }
             return false;
@@ -340,15 +340,13 @@ namespace AstronautMod
                 return;
             try
             {
-                if (capacity > 0)
-                    Write(part, CapacityVariable, capacity.ToString());
+                int effectiveCapacity = Math.Max(1, Math.Min(AstronautModMain.MaxCrewCapacity,
+                    capacity > 0 ? capacity : crew?.Count ?? 1));
+                Write(part, CapacityVariable, effectiveCapacity.ToString());
                 if (crew == null)
                     return;
-
-                int effectiveCapacity = capacity > 0 ? capacity : (crew.Count > 0 ? crew.Count : 1);
-                Write(part, CapacityVariable, effectiveCapacity.ToString());
-
-                for (int i = 0; i < crew.Count; i++)
+                ClearSeatAssignments(part);
+                for (int i = 0; i < Math.Min(crew.Count, effectiveCapacity); i++)
                     Write(part, SeatVariable(i), crew[i] ?? string.Empty);
             }
             catch (Exception e)

@@ -50,22 +50,31 @@ namespace AstronautMod
         internal static void ErrorOnce(string area, Exception exception)
         {
             string key = area ?? "Unknown";
-            if (reportedErrors.Add(key))
+            bool first;
+            int count = 0;
+            lock (reportedErrors)
+            {
+                first = reportedErrors.Add(key);
+                if (!first) count = errorCounts[key] = errorCounts.TryGetValue(key, out int c) ? c + 1 : 1;
+            }
+            if (first)
             {
                 Error(key, exception);
                 return;
             }
-            errorCounts[key] = errorCounts.TryGetValue(key, out int c) ? c + 1 : 1;
-            if (errorCounts[key] % SuppressThreshold == 0)
-                Debug.LogWarning(Prefix + key + " still failing, x" + errorCounts[key] +
+            if (count % SuppressThreshold == 0)
+                Debug.LogWarning(Prefix + key + " still failing, x" + count +
                     " total (stack traces suppressed)");
         }
 
         // 清空去重记录（模组重载时用）。
         internal static void ResetErrorCache()
         {
-            reportedErrors.Clear();
-            errorCounts.Clear();
+            lock (reportedErrors)
+            {
+                reportedErrors.Clear();
+                errorCounts.Clear();
+            }
         }
     }
 }

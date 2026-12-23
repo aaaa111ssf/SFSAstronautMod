@@ -65,6 +65,8 @@ namespace AstronautMod
     {
         static void Prefix(Flag flag)
         {
+            // ClearWorld removes live objects before recreating the saved flags.
+            if (WorldRebuild.Active) return;
             try
             {
                 FlagCustomization.ForgetFlag(flag);
@@ -95,7 +97,7 @@ namespace AstronautMod
                         (float)__instance.location.position.Value.AngleDegrees - 90f);
                 }
 
-                if (mapIcon != null && mapIcon.mapIcon != null)
+                if (holder != null && mapIcon != null && mapIcon.mapIcon != null)
                 {
                     mapIcon.SetRotation(holder.rotation.eulerAngles.z + 90f);
                 }
@@ -104,7 +106,7 @@ namespace AstronautMod
             }
             catch (Exception e)
             {
-                
+
                 return true;
             }
         }
@@ -117,7 +119,7 @@ namespace AstronautMod
         {
             try
             {
-                if (PlayerController.main?.player?.Value is Astronaut_EVA eva)
+                if (PlayerController.main?.player?.Value is Astronaut_EVA eva && eva != null)
                 {
                     if (!PlanetSurfaceHelper.IsSolidPlanet(eva))
                     {
@@ -134,7 +136,7 @@ namespace AstronautMod
             return true;
         }
 
-        static void Postfix()
+        static void Finalizer()
         {
 
             FlagCustomization.CancelPendingPlant();

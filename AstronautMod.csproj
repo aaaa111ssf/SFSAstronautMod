@@ -9,9 +9,8 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
-    <DllDir>/workspace/game_dlls</DllDir>
-    <!-- UITools（模组页依赖）：Mods/UITools/UITools.dll，可用 -p:UIToolsDll=... 覆盖 -->
-    <UIToolsDll Condition="'$(UIToolsDll)'==''">$(DllDir)/../../Mods/UITools/UITools.dll</UIToolsDll>
+    <DllDir Condition="'$(DllDir)' == '' and Exists('$(MSBuildProjectDirectory)/../PCSFS_Reverse/original_dlls/Assembly-CSharp.dll')">$(MSBuildProjectDirectory)/../PCSFS_Reverse/original_dlls</DllDir>
+    <DllDir Condition="'$(DllDir)' == ''">/workspace/game_dlls</DllDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +19,9 @@
     <Compile Include="AstronautRuntimeFixes.cs" />
     <Compile Include="ModLogger.cs" />
     <Compile Include="CrewPersistence.cs" />
+    <Compile Include="CrewLifecycle.cs" />
+    <Compile Include="RosterPersistence.cs" />
+    <Compile Include="OptionalSettingsUi.cs" />
     <Compile Include="CustomSaveBridge.cs" />
     <Compile Include="ModSettings.cs" />
     <Compile Include="AstronautTuning.cs" />
@@ -107,11 +109,6 @@
          而本模组的数据类都定义在类内部，用 JsonUtility 会序列化出 {}） -->
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(DllDir)/Newtonsoft.Json.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- UITools：宇航员参数设置页使用其 CreateClosableWindow / CreateNumberInput（PartEditor 同款） -->
-    <Reference Include="UITools" Condition="Exists('$(UIToolsDll)')">
-      <HintPath>$(UIToolsDll)</HintPath>
       <Private>false</Private>
     </Reference>
     <!--

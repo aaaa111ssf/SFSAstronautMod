@@ -1,5 +1,7 @@
 # AstronautMod
 
+**3.9.7 compatibility/fix release:** see [fixes, build instructions and verification scope](CHANGELOG-3.9.7.md). Supports building against both PC 1.6 and PC 1.7 assemblies. UITools is now optional at compile time and runtime; it enables the attribute/sticker settings pages.
+
 **English (you are here)** | [中文文档](#中文文档)
 
 - [Installation](#installation)
@@ -36,69 +38,69 @@
 ---
 
 ## Installation
-1. Copy/Move AstronautMod.dll to: SFS game directory/Mods/ folder  
+1. Copy/Move AstronautMod.dll to: SFS game directory/Mods/ folder
 2. **Launch the game**
 ---
 
 ## Usage
 
 ### ■ Create Astronaut (Hub Page)
-- Click the "Astronauts" button (next to the Achievements button) to create astronauts  
+- Click the "Astronauts" button (next to the Achievements button) to create astronauts
 
 ### ■ Assign Astronaut to Seat (Build Page)
-- Click on the CrewModule part  
-- Click "Assign" in the popup menu to assign an astronaut to a seat  
-- If no astronauts exist, the create astronaut dialog will open automatically  
-- If all astronauts are in EVA status, a message will be shown and you can create a new astronaut  
+- Click on the CrewModule part
+- Click "Assign" in the popup menu to assign an astronaut to a seat
+- If no astronauts exist, the create astronaut dialog will open automatically
+- If all astronauts are in EVA status, a message will be shown and you can create a new astronaut
 
 ### ■ EVA Exit (World Page)
-- Click on the CrewModule part  
-- If the seat has an astronaut, an "EVA Exit" button will appear  
-- Click "EVA Exit" to let the astronaut exit the vehicle  
+- Click on the CrewModule part
+- If the seat has an astronaut, an "EVA Exit" button will appear
+- Click "EVA Exit" to let the astronaut exit the vehicle
 
 ### ■ Configure Uncrewed Control
-- The mod creates `Mods/AstronautMod/config.txt` in the game installation directory. With `allowUncrewedControl=false`, every empty capsule using the mod's Crew/EVA adaptation requires at least one astronaut for control. Set it to `true` to allow uncrewed control.  
+- The mod creates `Mods/AstronautMod/config.txt` in the game installation directory. With `allowUncrewedControl=false`, every empty capsule using the mod's Crew/EVA adaptation requires at least one astronaut for control. Set it to `true` to allow uncrewed control.
 
 ### ■ Customize Astronaut Flags
-- Open Astronauts in the Hub, select an astronaut, then choose Customize Flag. White, red, blue, green, yellow, and purple presets are available.  
-- To use an image, copy a `.png`, `.jpg`, or `.jpeg` file into `Mods/AstronautMod/Flags` under the game installation directory, then pick it in Select image file (8 per page, paged) — no manual filename typing. The previous persistent-data location remains readable for compatibility.  
-- The setting belongs to the astronaut. Flags subsequently planted by that astronaut retain an independent appearance. The mod persists colors, filenames, and each planted flag's location so appearances are restored after loading a world.  
-- Reset to native flag removes that astronaut's customization and immediately restores the native appearance on their existing flags.  
+- Open Astronauts in the Hub, select an astronaut, then choose Customize Flag. White, red, blue, green, yellow, and purple presets are available.
+- To use an image, copy a `.png`, `.jpg`, or `.jpeg` file into `Mods/AstronautMod/Flags` under the game installation directory, then pick it in Select image file (8 per page, paged) — no manual filename typing. The previous persistent-data location remains readable for compatibility.
+- The setting belongs to the astronaut. Flags subsequently planted by that astronaut retain an independent appearance. The mod persists colors, filenames, and each planted flag's location so appearances are restored after loading a world.
+- Reset to native flag removes that astronaut's customization and immediately restores the native appearance on their existing flags.
 
 ### ■ EVA Keybinds (World Page, EVA Status)
-- When entering EVA, the current keybinds are shown once at the top of the screen (defaults: Plant Flag **F**, Teleport **G**)  
-- Press F to plant a flag at the current position; the flag uses the current astronaut's customized appearance. Cannot plant within 30 meters of another flag or on gas giants  
-- Press G to open the teleport menu (cheats must be enabled in the world)  
-- Keybinds are customizable under Settings → Keybindings → Astronaut Mod (modifier keys and mouse buttons supported, Esc to cancel)  
+- When entering EVA, the current keybinds are shown once at the top of the screen (defaults: Plant Flag **F**, Teleport **G**)
+- Press F to plant a flag at the current position; the flag uses the current astronaut's customized appearance. Cannot plant within 30 meters of another flag or on gas giants
+- Press G to open the teleport menu (cheats must be enabled in the world)
+- Keybinds are customizable under Settings → Keybindings → Astronaut Mod (modifier keys and mouse buttons supported, Esc to cancel)
 
 ### ■ Astronaut Settings
-  - Open the game Settings (Esc) → Mods Settings. Under the "Astronaut" category there are two buttons: Attribute (Physique / Fuel / Collision / Water) and Sticker (Astronaut Textures / Flag). Requires UITools.  
-- Changes apply instantly and are saved automatically; pages scroll with the mouse wheel or by dragging when the content exceeds the window (implemented with the game's native `SFS.UI.ScrollElement`).  
+  - Open the game Settings (Esc) → Mods Settings. Under the "Astronaut" category there are two buttons: Attribute (Physique / Fuel / Collision / Water) and Sticker (Astronaut Textures / Flag). Requires UITools.
+- Changes apply instantly and are saved automatically; pages scroll with the mouse wheel or by dragging when the content exceeds the window (implemented with the game's native `SFS.UI.ScrollElement`).
   -
 
 ### ■ Astronaut Textures (Seat / EVA)
-  - Open Hub → Astronauts → pick an astronaut → Customize Texture. Separate textures for Seat (while seated) and EVA (outside the rocket), each restorable to native independently.  
-- Textures are picked from the `Mods/AstronautMod/Textures` folder. No need to match the native resolution — replacements are normalized to the model's native size.  
-- Switching back to native immediately destroys the overlay and restores the original renderers; switching back and forth is safe.  
-- Per-astronaut settings are stored in `AstronautMod_appearance.json`.  
-- Changed: the per-body-part seat texture mode was removed entirely — group detection and size normalization proved unreliable. Seat textures are now whole-body only.  
+  - Open Hub → Astronauts → pick an astronaut → Customize Texture. Separate textures for Seat (while seated) and EVA (outside the rocket), each restorable to native independently.
+- Textures are picked from the `Mods/AstronautMod/Textures` folder. No need to match the native resolution — replacements are normalized to the model's native size.
+- Switching back to native immediately destroys the overlay and restores the original renderers; switching back and forth is safe.
+- Per-astronaut settings are stored in `AstronautMod_appearance.json`.
+- Changed: the per-body-part seat texture mode was removed entirely — group detection and size normalization proved unreliable. Seat textures are now whole-body only.
 
 ### ■ Flag Version
-  - Open Settings → Mods Settings → Sticker and switch Flag version between Old (the image is the flag face only and the pole is generated separately — the previous behavior; pole color/width/height options only appear in this mode) and New (pole and flag as one single image fitted to the native flag bounds, with no separate pole or mask).  
-- Switching versions immediately redraws every planted flag; both versions share the same per-astronaut flag configuration.  
-- Per-astronaut flag colors and images are still set in the Hub → Astronauts menu.  
+  - Open Settings → Mods Settings → Sticker and switch Flag version between Old (the image is the flag face only and the pole is generated separately — the previous behavior; pole color/width/height options only appear in this mode) and New (pole and flag as one single image fitted to the native flag bounds, with no separate pole or mask).
+- Switching versions immediately redraws every planted flag; both versions share the same per-astronaut flag configuration.
+- Per-astronaut flag colors and images are still set in the Hub → Astronauts menu.
 
 ### ■ Collision & Buoyancy Parameters
-- Open Settings → Mods Settings → Attribute, Collision section (requires UITools)  
-- Body mass — rigidbody mass 0.05–2 (native hardcoded 0.2). Higher makes the astronaut harder to push around.  
-- Center of mass height 0.2–2 (native 1.1) — affects tumbling and how the astronaut lands.  
-- Impact tolerance 0.2–3 (native 1). The native fatal-impact check uses hardcoded inline thresholds (local x>30 or -y>15), so they are rescaled as fatal-speed × multiplier: below that the astronaut only staggers (ragdoll) instead of dying. The same multiplier applies to fatal water entry speed.  
-- Water buoyancy / Water drag 0–3× (native 1×), applied only while submerged.  
+- Open Settings → Mods Settings → Attribute, Collision section (requires UITools)
+- Body mass — rigidbody mass 0.05–2 (native hardcoded 0.2). Higher makes the astronaut harder to push around.
+- Center of mass height 0.2–2 (native 1.1) — affects tumbling and how the astronaut lands.
+- Impact tolerance 0.2–3 (native 1). The native fatal-impact check uses hardcoded inline thresholds (local x>30 or -y>15), so they are rescaled as fatal-speed × multiplier: below that the astronaut only staggers (ragdoll) instead of dying. The same multiplier applies to fatal water entry speed.
+- Water buoyancy / Water drag 0–3× (native 1×), applied only while submerged.
 
 ### ■ Collect Rocks (World Page, EVA Status)
-- After the astronaut exits, left-click on rocks on the surface  
-- After selecting a rock, a "Collect Rock" option will appear  
-- Click to collect the rock  
+- After the astronaut exits, left-click on rocks on the surface
+- After selecting a rock, a "Collect Rock" option will appear
+- Click to collect the rock
 ---
 
 ## Changelog
@@ -135,115 +137,117 @@ Improved: the settings sidebar is condensed into a single "Astronaut" category w
 - ，
 SeatEVA
 Changed: seat and EVA textures are now configured per astronaut from the Hub (Astronauts → pick astronaut → Customize Texture), with separate seat and EVA textures, each restorable to native. The mod settings page no longer hosts texture selection.
-- Removed: the per-body-part seat texture mode, which proved too unreliable; only the whole-body texture remains.  
-  - Fixed: settings content overflowing or being clipped on the left, inconsistent hint font sizes, and the layout jumping when switching texture modes.  
-- Fixed: switching back to native after applying a texture now always works — the native sprites are never overwritten, only hidden behind an overlay.  
-- Fixed: replaced textures no longer render misplaced — sprites are normalized to the native size instead of using a fixed pixels-per-unit.  
+- Removed: the per-body-part seat texture mode, which proved too unreliable; only the whole-body texture remains.
+  - Fixed: settings content overflowing or being clipped on the left, inconsistent hint font sizes, and the layout jumping when switching texture modes.
+- Fixed: switching back to native after applying a texture now always works — the native sprites are never overwritten, only hidden behind an overlay.
+- Fixed: replaced textures no longer render misplaced — sprites are normalized to the native size instead of using a fixed pixels-per-unit.
 - ；
 New: crew survival now depends on how the rocket was destroyed — crashes kill, recovery / launchpad cleanup / player-initiated destruction return the crew to the Hub, and world-rebuilding windows (launch, revert, load) leave crew state untouched. Destroying a rocket with a crew aboard prompts for confirmation.
-- Fixed: astronauts no longer reappearing in a freshly created rocket — seat assignments stored on the parts themselves are now cleared too.  
-- New: searchable crew-lifecycle diagnostics, including roster and seat-occupancy snapshots at key transitions.  
+- Fixed: astronauts no longer reappearing in a freshly created rocket — seat assignments stored on the parts themselves are now cleared too.
+- New: searchable crew-lifecycle diagnostics, including roster and seat-occupancy snapshots at key transitions.
 
 ### v3.9.4 Update
-- New: an astronaut tuning page in the game settings (Mods Settings → Astronaut, via UITools ConfigurationMenu — same approach as InfoOverload): Physique (model size / buoyancy / jump height / move speed), Fuel (drain rate / full fuel on EVA exit), Look (custom suit texture). Changes apply instantly and persist.  
-- New: flagpole customization — color, width, and height, cycled through buttons in the existing flag menu (no preview, no overflow).  
+- New: an astronaut tuning page in the game settings (Mods Settings → Astronaut, via UITools ConfigurationMenu — same approach as InfoOverload): Physique (model size / buoyancy / jump height / move speed), Fuel (drain rate / full fuel on EVA exit), Look (custom suit texture). Changes apply instantly and persist.
+- New: flagpole customization — color, width, and height, cycled through buttons in the existing flag menu (no preview, no overflow).
 
 ### v3.9.4 Update
 This release (all iterations since 3.9.3, published as 3.9.4) fixes the per-frame exception floods, settings breaking after mod reload, several EVA keybind/dashboard issues, and officially renames the mod to AstronautMod.
-  - Fixed: ① the Custom Save Data bridge spammed `FileNotFoundException` every frame when the optional dependency was missing — rewritten as a pure-reflection bridge; ② the native `FlightInfoDrawer.Update` crashed with `IndexOutOfRangeException` on localized strings without a colon — taken over with safe slicing; ③ the native `LocationDrawer.Update` threw `ArgumentOutOfRangeException` the same way — taken over as well.  
-- Fixed: after reloading the mod, `ModSettings.main` pointed at a destroyed component — settings toggles went dead and the telemetry panel couldn't be turned off. `Load()` now recreates the settings object, rows resolve the current instance on click, and the panel lifetime is tracked via its GameObject.  
-- Fixed: C# `is Astronaut_EVA` still matches destroyed astronaut objects left in `player.Value`, wrongly showing the dashboard during launch and breaking EVA reminders/keys. All checks now use Unity's overloaded `!= null`.  
-- Changed: "Plant Flag" / "Teleport" floating buttons replaced by configurable keybinds (defaults F / G) under Settings → Keybindings → Astronaut Mod. Entering EVA shows a one-time key reminder; teleport works only during EVA with cheats enabled.  
-- Enhanced: the EVA dashboard shows planet / speed / vertical speed / altitude / fuel (temperature removed — SFS has no temperature system).  
-- Changed: flag customization kept in its simple form — per-astronaut colors, click-to-pick images from `Mods/AstronautMod/Flags` (no filename typing), pole-side anchoring fix, and geometry log lines. The layout presets / live preview window were removed after testing.  
-- Changed: renamed AstronautUnlocker → AstronautMod (assembly, namespace, Harmony ID); the DLL name now matches its folder. Delete the old AstronautUnlocker.dll when upgrading.  
+  - Fixed: ① the Custom Save Data bridge spammed `FileNotFoundException` every frame when the optional dependency was missing — rewritten as a pure-reflection bridge; ② the native `FlightInfoDrawer.Update` crashed with `IndexOutOfRangeException` on localized strings without a colon — taken over with safe slicing; ③ the native `LocationDrawer.Update` threw `ArgumentOutOfRangeException` the same way — taken over as well.
+- Fixed: after reloading the mod, `ModSettings.main` pointed at a destroyed component — settings toggles went dead and the telemetry panel couldn't be turned off. `Load()` now recreates the settings object, rows resolve the current instance on click, and the panel lifetime is tracked via its GameObject.
+- Fixed: C# `is Astronaut_EVA` still matches destroyed astronaut objects left in `player.Value`, wrongly showing the dashboard during launch and breaking EVA reminders/keys. All checks now use Unity's overloaded `!= null`.
+- Changed: "Plant Flag" / "Teleport" floating buttons replaced by configurable keybinds (defaults F / G) under Settings → Keybindings → Astronaut Mod. Entering EVA shows a one-time key reminder; teleport works only during EVA with cheats enabled.
+- Enhanced: the EVA dashboard shows planet / speed / vertical speed / altitude / fuel (temperature removed — SFS has no temperature system).
+- Changed: flag customization kept in its simple form — per-astronaut colors, click-to-pick images from `Mods/AstronautMod/Flags` (no filename typing), pole-side anchoring fix, and geometry log lines. The layout presets / live preview window were removed after testing.
+- Changed: renamed AstronautUnlocker → AstronautMod (assembly, namespace, Harmony ID); the DLL name now matches its folder. Delete the old AstronautUnlocker.dll when upgrading.
 
 ### v3.9.2 Update
 This release fixes two regressions — "World/Blueprint pages break after reloading the mod" and "the astronaut (EVA) telemetry dashboard disappeared" — and upgrades the pre-launch "missing astronaut" prompt into a choosable two-button dialog.
 - 。
 Fix: the root cause was a `SceneManager.sceneUnloaded` cleanup that fired on every normal scene transition — it both unsubscribed the Hub/Build/World scene handlers before they ran (menu couldn't open, Hub UI vanished) and destroyed live `__Astronaut*` objects by prefix, including the `UpdateDriver` that refreshes the EVA telemetry dashboard, so the dashboard disappeared. Cleanup now runs only inside `Load()`: on reload it first destroys its tracked objects then name-prefixed orphans, never touching normal play. The EVA telemetry dashboard (speed/altitude/fuel) is restored. `Load()` also re-runs the active scene's init (Hub/Build/World) at its end, since reloading a mod re-invokes `Load()` without reloading the scene — without this, the current scene's menu/state/EVA infra would be cleaned yet never rebuilt, requiring a manual scene switch or game restart.
-  - Improved: a pre-launch "missing astronaut" warning. Intercept condition unchanged. The dialog now offers two choices: "Continue Anyway" launches regardless (player accepts the no-control risk); "Cancel" closes the prompt without launching. Mixed fleets (probe + empty crew seat) keep control via the probe and are not warned.  
+  - Improved: a pre-launch "missing astronaut" warning. Intercept condition unchanged. The dialog now offers two choices: "Continue Anyway" launches regardless (player accepts the no-control risk); "Cancel" closes the prompt without launching. Mixed fleets (probe + empty crew seat) keep control via the probe and are not warned.
 
 ### v3.9.1 Update
 This release rewrites how injected crew capsules store their data, fixing the common root cause of the "rocket disappears after launch", "control lost after revert" and "config lost after restart" bugs.
-- Fix: per-part state (capacity + astronaut per seat) is now written into the part's own native text variables, so it travels inside blueprints, rocket saves, and world saves through the vanilla pipeline.  
-- New (optional dependency): when Custom Save Data is installed, crew data is also mirrored into blueprint and world save custom data. Without it, the bridge disables itself.  
-- Fix: after a blueprint is spawned the mod now guarantees a controllable rocket exists, assigns the player target and re-points the map view, so neither the rocket nor the camera can get stranded.  
-- Fix: a world-rebuild window prevents old capsules from killing their crew and new seats from wiping restored occupants during loads and reverts.  
+- Fix: per-part state (capacity + astronaut per seat) is now written into the part's own native text variables, so it travels inside blueprints, rocket saves, and world saves through the vanilla pipeline.
+- New (optional dependency): when Custom Save Data is installed, crew data is also mirrored into blueprint and world save custom data. Without it, the bridge disables itself.
+- Fix: after a blueprint is spawned the mod now guarantees a controllable rocket exists, assigns the player target and re-points the map view, so neither the rocket nor the camera can get stranded.
+- Fix: a world-rebuild window prevents old capsules from killing their crew and new seats from wiping restored occupants during loads and reverts.
 - Astronaut Menu
 Fix: in world, hold Alt and click a capsule with its own action to open the crew menu directly (default binding; rebindable in Settings → Keybindings to any modifier + key/mouse); an "Astronaut Menu" button is also added to the part stats menu. Note: the "Enable EVA" toggle still requires a `ControlModule` — that requirement exists to keep astronauts out of non-crew parts such as mailboxes.
 - "Open Astronaut Menu"
 New: mod config uses the game's own `SettingsBase` system (file: `AstronautModSettings.json` in the settings folder). The crew-menu open binding appears as an "Open Astronaut Menu" row in Settings → Keybindings, defaulting to Alt + LMB and fully rebindable (Alt/Shift/Ctrl + key or mouse). The legacy `config.txt` `allowUncrewedControl` is migrated once and then removed.
-- Fix: the astronaut roster is now written straight to `Astronauts.txt` on create/discharge and after every `WorldSave.Save`, the Hub's periodic save syncs the live roster before writing, and scene reloads merge back any in-memory astronauts missing from disk.  
-- Fix: mixed fleets (probe + empty seat) lost control after restart. `RefreshRocketControl` used to overwrite *every* `ControlModule.hasControl` with one shared value, so a single empty seat (a `CrewModule` with no astronaut) zeroed the probe's control too. Now control is recomputed per part: only parts that carry a `CrewModule` are governed by seat occupancy; native control parts (probes/command pods with no `CrewModule`) keep their own control. The rocket has control if *any* part does — independent of iteration order.  
-  - New: more mod options are now in-game settings (the "Astronaut Mod" section inside Settings → Keybindings): Allow control without crew (on/off), EVA telemetry dashboard (on/off), and Telemetry refresh rate (cycles 5/10/20/30/60 Hz). All persist to `AstronautModSettings.json`.  
+- Fix: the astronaut roster is now written straight to `Astronauts.txt` on create/discharge and after every `WorldSave.Save`, the Hub's periodic save syncs the live roster before writing, and scene reloads merge back any in-memory astronauts missing from disk.
+- Fix: mixed fleets (probe + empty seat) lost control after restart. `RefreshRocketControl` used to overwrite *every* `ControlModule.hasControl` with one shared value, so a single empty seat (a `CrewModule` with no astronaut) zeroed the probe's control too. Now control is recomputed per part: only parts that carry a `CrewModule` are governed by seat occupancy; native control parts (probes/command pods with no `CrewModule`) keep their own control. The rocket has control if *any* part does — independent of iteration order.
+  - New: more mod options are now in-game settings (the "Astronaut Mod" section inside Settings → Keybindings): Allow control without crew (on/off), EVA telemetry dashboard (on/off), and Telemetry refresh rate (cycles 5/10/20/30/60 Hz). All persist to `AstronautModSettings.json`.
 Removed the global `Debug.Log` interceptor and a dead diagnostic patch; cached the icon-camera reference, the flight-info panel array and the fuel-pipe category array so they are no longer re-scanned every frame; the EVA dashboard now refreshes at 20 Hz instead of 100 Hz.
 
 ### v3.9 Update
-- Fix: Astronauts on EVA are no longer incorrectly shown as available in the assignment menu. The roster checks persistent EVA state, live EVA entities, in-flight crew, and occupied seats to prevent duplicate assignment.  
-- Fix: EVA mission state is restored correctly when moving from Build to World and back, preventing disappearing astronauts, conflicting seat identities, and roster desynchronization.  
-- Changed: Long astronaut rosters now show 8 entries per page with Previous/Next Page controls.  
+- Fix: Astronauts on EVA are no longer incorrectly shown as available in the assignment menu. The roster checks persistent EVA state, live EVA entities, in-flight crew, and occupied seats to prevent duplicate assignment.
+- Fix: EVA mission state is restored correctly when moving from Build to World and back, preventing disappearing astronauts, conflicting seat identities, and roster desynchronization.
+- Changed: Long astronaut rosters now show 8 entries per page with Previous/Next Page controls.
 
 ### v3.8 Update
-- New: Per-astronaut flag appearance settings, with six color presets and persistent PNG/JPG custom images; the native flag remains unchanged by default.  
-- New: Image flags use an unframed custom face with one black vertical pole; artwork remains upright and non-rectangular flags preserve their silhouette.  
-- Fix: Occasional “No control” after EVA handoff and zero-value rocket statistics shown during EVA.  
-- Changed: Selecting an astronaut now opens an actions menu containing flag customization and discharge.  
+- New: Per-astronaut flag appearance settings, with six color presets and persistent PNG/JPG custom images; the native flag remains unchanged by default.
+- New: Image flags use an unframed custom face with one black vertical pole; artwork remains upright and non-rectangular flags preserve their silhouette.
+- Fix: Occasional “No control” after EVA handoff and zero-value rocket statistics shown during EVA.
+- Changed: Selecting an astronaut now opens an actions menu containing flag customization and discharge.
 
 ### v3.38 Update
-- Fix: Teleport feature was still usable when cheats are disabled — now disabled  
-- Fix: Astronauts could walk and plant flags on gas giants — added checks to prevent EVA and flag planting on planets without terrain  
-- Fix: Astronaut names now support all Unicode characters  
-- Optimization: Code streamlined  
+- Fix: Teleport feature was still usable when cheats are disabled — now disabled
+- Fix: Astronauts could walk and plant flags on gas giants — added checks to prevent EVA and flag planting on planets without terrain
+- Fix: Astronaut names now support all Unicode characters
+- Optimization: Code streamlined
 
 ### v3.7 Major Update
-- Critical fix: Rendering leak when entering build scene  
-- Fix: Astronaut EVA had no buoyancy — added Water_Astronaut component  
-- Fix: Fuel pipe separation/fuel transfer issues  
-- Change: Space center hub astronaut button  
-- New: Astronaut teleport — supports Astronaut_EVA teleport  
-- New: Astronaut dashboard — displays speed, altitude, fuel  
+- Critical fix: Rendering leak when entering build scene
+- Fix: Astronaut EVA had no buoyancy — added Water_Astronaut component
+- Fix: Fuel pipe separation/fuel transfer issues
+- Change: Space center hub astronaut button
+- New: Astronaut teleport — supports Astronaut_EVA teleport
+- New: Astronaut dashboard — displays speed, altitude, fuel
 
 ### v3.6.7 Update
-- Fix: Part count was 0 when returning to build scene (ghost parts)  
+- Fix: Part count was 0 when returning to build scene (ghost parts)
 
 ### v3.6.6 Update
-- Fix: Parts with astronauts still disappearing (v3.6.5 fix was ineffective)  
+- Fix: Parts with astronauts still disappearing (v3.6.5 fix was ineffective)
 
 ### v3.6.5 Update
-- Fix: Parts with astronauts still disappearing when returning to build scene  
+- Fix: Parts with astronauts still disappearing when returning to build scene
 
 ### v3.6.4 Update
-- Fix: Dismissed astronauts still visible in list (rendering issue)  
-- Fix: Parts with astronauts disappearing when returning to build scene  
+- Fix: Dismissed astronauts still visible in list (rendering issue)
+- Fix: Parts with astronauts disappearing when returning to build scene
 
 ### v3.6 Update
-1. Mod renamed to "AstronautMod", description updated to "Enables the native astronaut/crew system on PC."  
-2. Hub "Astronauts" button dynamically positioned next to the Achievements button  
-3. "Plant Flag" button moved to bottom-right corner  
-   - When no astronauts exist, clicking add astronaut auto-navigates to create astronaut page  
-   - When astronauts are in EVA status, blueprint page no longer shows blank  
-   - When no astronauts are available, shows hint message and "Create New Astronaut" button  
+1. Mod renamed to "AstronautMod", description updated to "Enables the native astronaut/crew system on PC."
+2. Hub "Astronauts" button dynamically positioned next to the Achievements button
+3. "Plant Flag" button moved to bottom-right corner
+   - When no astronauts exist, clicking add astronaut auto-navigates to create astronaut page
+   - When astronauts are in EVA status, blueprint page no longer shows blank
+   - When no astronauts are available, shows hint message and "Create New Astronaut" button
 
 ### v3.5 Update
-   - Fixed inability to plant flag when flagPrefab is NULL  
-   - When flag prefab is missing, auto-creates simple flag (red cube visual)  
-   - Fixed Flag.Start crash when mapIcon is null  
-   - Added ModGUI "Plant Flag" button, only shown during EVA status (bottom-right corner)  
-   - Created RockSelector fallback instance (if missing in World scene)  
-   - Ensured DynamicTerrain properly registers rocks to RockSelector.rockInstances  
-   - Astronaut in EVA can left-click rocks on surface to select them  
-   - Click "Collect Rock" button to collect after selection  
+   - Fixed inability to plant flag when flagPrefab is NULL
+   - When flag prefab is missing, auto-creates simple flag (red cube visual)
+   - Fixed Flag.Start crash when mapIcon is null
+   - Added ModGUI "Plant Flag" button, only shown during EVA status (bottom-right corner)
+   - Created RockSelector fallback instance (if missing in World scene)
+   - Ensured DynamicTerrain properly registers rocks to RockSelector.rockInstances
+   - Astronaut in EVA can left-click rocks on surface to select them
+   - Click "Collect Rock" button to collect after selection
 
 ### v3.4 Update
-1. Fixed the root cause of Seat.OnStart clearing assigned seats  
-2. Added fallback mechanism for unbound onPartUsed event  
-3. Added fallback mechanism for missing AttachableStatsMenu  
-4. Added diagnostic logging  
+1. Fixed the root cause of Seat.OnStart clearing assigned seats
+2. Added fallback mechanism for unbound onPartUsed event
+3. Added fallback mechanism for missing AttachableStatsMenu
+4. Added diagnostic logging
 
 ---
 
 ## 中文文档
+
+**3.9.7 修复版：** [修复清单、构建及验证范围](CHANGELOG-3.9.7.md)。可使用 PC 1.6 或 PC 1.7 程序集构建。UITools 为可选依赖，只用于属性/贴图设置页。
 
 [English](#astronautmod) | **中文（你在看的语言）**
 
